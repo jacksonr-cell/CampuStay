@@ -48,7 +48,11 @@ authRouter.post('/register', requireAuth, async (req: AuthenticatedRequest, res)
 });
 
 // GET /api/v1/auth/users
-authRouter.get('/users', async (_req, res) => {
+authRouter.get('/users', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (req.user?.role !== 'admin') {
+    res.status(403).json({ success: false, error: 'Administrator access required' });
+    return;
+  }
   try {
     await ensureSeeded();
     const users = await getAllUsers();
@@ -59,7 +63,11 @@ authRouter.get('/users', async (_req, res) => {
 });
 
 // GET /api/v1/auth/compliance/export/:userId (KDPA 2019 Right to Access)
-authRouter.get('/compliance/export/:userId', async (req, res) => {
+authRouter.get('/compliance/export/:userId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (req.user?.id !== req.params.userId && req.user?.role !== 'admin') {
+    res.status(403).json({ success: false, error: 'You can only export your own account data' });
+    return;
+  }
   try {
     await ensureSeeded();
     const data = await exportUserData(req.params.userId);
@@ -71,7 +79,11 @@ authRouter.get('/compliance/export/:userId', async (req, res) => {
 });
 
 // DELETE /api/v1/auth/compliance/delete/:userId (KDPA 2019 Right to Erasure)
-authRouter.delete('/compliance/delete/:userId', async (req, res) => {
+authRouter.delete('/compliance/delete/:userId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (req.user?.id !== req.params.userId && req.user?.role !== 'admin') {
+    res.status(403).json({ success: false, error: 'You can only delete your own account data' });
+    return;
+  }
   try {
     await ensureSeeded();
     const ok = await deleteUserData(req.params.userId);
