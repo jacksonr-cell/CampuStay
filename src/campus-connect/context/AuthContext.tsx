@@ -119,12 +119,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = async (email: string) => {
-    const res = await campusStayApi.login(email);
-    setAuthToken(null);
-    setIsFirebaseAuthenticated(false);
-    setCurrentUserState(res.user);
-    setToken(res.token);
-    await fetchUsers(res.user.id);
+    const { firebaseUser, idToken } = await signInWithGooglePopup(email);
+    if (firebaseUser.email?.toLowerCase() !== email.trim().toLowerCase()) {
+      await signOutFirebase();
+      throw new Error('Choose the Google account that matches the email address you entered.');
+    }
+    setAuthToken(idToken);
+    setToken(idToken);
+    const user = await campusStayApi.login(idToken);
+    setCurrentUserState(user);
+    setIsFirebaseAuthenticated(true);
+    await fetchUsers(user.id);
   };
 
   const register = async (data: {
@@ -134,12 +139,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     phoneNumber?: string;
     university?: string;
   }) => {
-    const res = await campusStayApi.register(data);
-    setAuthToken(null);
-    setIsFirebaseAuthenticated(false);
-    setCurrentUserState(res.user);
-    setToken(res.token);
-    await fetchUsers(res.user.id);
+    const { firebaseUser, idToken } = await signInWithGooglePopup(data.email);
+    if (firebaseUser.email?.toLowerCase() !== data.email.trim().toLowerCase()) {
+      await signOutFirebase();
+      throw new Error('Choose the Google account that matches the email address you entered.');
+    }
+    setAuthToken(idToken);
+    setToken(idToken);
+    const user = await campusStayApi.register(idToken, {
+      fullName: data.fullName,
+      role: data.role === 'landlord' ? 'landlord' : 'student',
+      phoneNumber: data.phoneNumber,
+      university: data.university
+    });
+    setCurrentUserState(user);
+    setIsFirebaseAuthenticated(true);
+    await fetchUsers(user.id);
   };
 
   const logout = async () => {

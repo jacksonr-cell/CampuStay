@@ -35,7 +35,7 @@ export async function getOrCreateUser(
 
     const byEmail = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
     if (byEmail.length > 0) {
-      return mapRowToUser(byEmail[0]);
+      throw new Error('This email is already linked to a different account. Contact support to resolve the account link.');
     }
 
     const [created] = await db
@@ -55,6 +55,33 @@ export async function getOrCreateUser(
   } catch (error) {
     throw new Error('Failed to synchronize user profile in database', { cause: error });
   }
+}
+
+export async function updateAuthenticatedUserProfile(
+  uid: string,
+  data: { fullName?: string; phoneNumber?: string; university?: string; role?: 'student' | 'landlord' }
+): Promise<User> {
+  const existing = await getUserByUid(uid);
+  if (!existing) throw new Error('Authenticated user profile could not be found.');
+
+  const updates: Record<string, unknown> = {};
+  if (data.fullName?.trim()) updates.fullName = data.fullName.trim();
+  if (data.phoneNumber !== undefined) updates.phoneNumber = data.phoneNumber.trim() || null;
+  if (data.university !== undefined) updates.university = data.university.trim() || null;
+
+  // Self-service registration may select student or landlord, never administrator.
+  if (data.role === 'student' || data.role === 'landlord') {
+    if (existing.role !== 'admin') updates.role = data.role;
+    if (data.role === 'landlord' && existing.role !== 'admin') {
+      updates.kycStatus = 'unverified';
+      updates.isVerified = false;
+    }
+  }
+
+  if (Object.keys(updates).length === 0) return existing;
+  const [updated] = await db.update(users).set(updates).where(eq(users.uid, uid)).returning();
+  if (!updated) throw new Error('Failed to update authenticated user profile.');
+  return mapRowToUser(updated);
 }
 
 export async function getAllUsers(): Promise<User[]> {

@@ -3,7 +3,7 @@ import { ensureSeeded } from '../../../db/seed.ts';
 import {
   getAllUsers,
   getUserByEmail,
-  registerLocalUser,
+  updateAuthenticatedUserProfile,
   exportUserData,
   deleteUserData
 } from '../../../db/users.ts';
@@ -22,70 +22,25 @@ authRouter.get('/me', requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 });
 
-// POST /api/v1/auth/login
-authRouter.post('/login', async (req, res) => {
-  try {
-    await ensureSeeded();
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ success: false, error: 'Email is required' });
-    }
-
-    const user = await getUserByEmail(String(email));
-    if (!user) {
-      return res.status(404).json({ success: false, error: 'User account not found' });
-    }
-
-    res.json({
-      success: true,
-      data: {
-        user,
-        token: `session_${user.id}_${Date.now()}`
-      },
-      message: `Signed in as ${user.fullName} (${user.role})`
-    });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message || 'Login failed' });
-  }
+// Login and registration are backed by Firebase Authentication.
+// The requireAuth middleware verifies the Firebase ID token before either route runs.
+authRouter.post('/login', requireAuth, async (req: AuthenticatedRequest, res) => {
+  res.json({ success: true, data: req.user, message: 'Authenticated with Firebase.' });
 });
 
-// POST /api/v1/auth/register
-authRouter.post('/register', async (req, res) => {
+authRouter.post('/register', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    await ensureSeeded();
-    const { email, fullName, role, phoneNumber, university } = req.body;
-    if (!email || !fullName) {
-      return res.status(400).json({ success: false, error: 'Email and full name are required' });
-    }
-
-    const newUser = await registerLocalUser({
-      email: String(email),
-      fullName: String(fullName),
-      role: role || 'landlord',
-      phoneNumber,
-      university
+    const { fullName, role, phoneNumber, university } = req.body;
+    const user = await updateAuthenticatedUserProfile(req.user!.id, {
+      fullName: typeof fullName === 'string' ? fullName : undefined,
+      phoneNumber: typeof phoneNumber === 'string' ? phoneNumber : undefined,
+      university: typeof university === 'string' ? university : undefined,
+      role: role === 'landlord' ? 'landlord' : 'student'
     });
-
-    if (newUser.role === 'landlord') {
-      void notifyDeskInBackground({
-        id: `reg-${newUser.id}-${Date.now()}`,
-        name: newUser.fullName,
-        email: newUser.email,
-        phone: newUser.phoneNumber,
-        topic: 'New Landlord Registration',
-        message: `New landlord account registered: ${newUser.fullName} (${newUser.email}${
-          newUser.phoneNumber ? ` · ${newUser.phoneNumber}` : ''
-        }).`
-      });
-    }
-
-    res.status(201).json({
+    res.status(200).json({
       success: true,
-      data: {
-        user: newUser,
-        token: `session_${newUser.id}_${Date.now()}`
-      },
-      message: 'CampusStay account registered successfully'
+      data: user,
+      message: 'CampusStay profile saved.'
     });
   } catch (err: any) {
     res.status(400).json({ success: false, error: err.message || 'Registration failed' });
@@ -93,7 +48,11 @@ authRouter.post('/register', async (req, res) => {
 });
 
 // GET /api/v1/auth/users
-authRouter.get('/users', async (_req, res) => {
+authRouter.get('/users', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (req.user?.role !== 'admin') {
+    res.status(403).json({ success: false, error: 'Administrator access required' });
+    return;
+  }
   try {
     await ensureSeeded();
     const users = await getAllUsers();
@@ -104,7 +63,11 @@ authRouter.get('/users', async (_req, res) => {
 });
 
 // GET /api/v1/auth/compliance/export/:userId (KDPA 2019 Right to Access)
-authRouter.get('/compliance/export/:userId', async (req, res) => {
+authRouter.get('/compliance/export/:userId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (req.user?.id !== req.params.userId && req.user?.role !== 'admin') {
+    res.status(403).json({ success: false, error: 'You can only export your own account data' });
+    return;
+  }
   try {
     await ensureSeeded();
     const data = await exportUserData(req.params.userId);
@@ -116,7 +79,11 @@ authRouter.get('/compliance/export/:userId', async (req, res) => {
 });
 
 // DELETE /api/v1/auth/compliance/delete/:userId (KDPA 2019 Right to Erasure)
-authRouter.delete('/compliance/delete/:userId', async (req, res) => {
+authRouter.delete('/compliance/delete/:userId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (req.user?.id !== req.params.userId && req.user?.role !== 'admin') {
+    res.status(403).json({ success: false, error: 'You can only delete your own account data' });
+    return;
+  }
   try {
     await ensureSeeded();
     const ok = await deleteUserData(req.params.userId);
