@@ -1,125 +1,135 @@
-# Merishaw Cube Maintenance System
+# CampusStay
 
-A full-stack, enterprise-grade student accommodation and dormitory cube maintenance management portal built for **Merishaw School**.
+**Discover verified student accommodation across Kenya.**
 
-![Merishaw School Brand](https://img.shields.io/badge/Merishaw-Primary%20Maroon%20%23681C32-681C32)
-![Node Version](https://img.shields.io/badge/Node.js-v20%2B-green)
-![React](https://img.shields.io/badge/React-v19-blue)
-![TypeScript](https://img.shields.io/badge/TypeScript-Strict-blue)
-![License](https://img.shields.io/badge/License-Apache--2.0-lightgrey)
+CampusStay is a student accommodation discovery and management platform. It helps students explore available hostels, apartments and other student-friendly stays, while giving landlords and administrators tools to manage property listings and enquiries.
 
----
+> The repository name is **CampuStay**. The product name displayed in the application is **CampusStay**.
 
-## 🏛️ System Overview
+## What the platform provides
 
-The **Merishaw Cube Maintenance System** provides a unified institutional platform for managing student accommodation repair workflows:
+### For students
+- Explore accommodation listings and view property details.
+- Search and filter properties by location, university, property type, price and amenities.
+- Save properties to a personal shortlist.
+- Send enquiries about accommodation.
+- Use the housing concierge for accommodation-related assistance.
 
-1. **Student Residents**: Report maintenance problems in their assigned dormitory rooms and cubes with an embedded, one-click key-in form or common area selector. Track real-time repair progress and notifications.
-2. **Administrators & Facility Managers**: Review, triage, prioritize, assign, and monitor maintenance tickets across all campus buildings, blocks, rooms, and individual cube bunks.
-3. **Maintenance Staff & Trades**: Access assigned work orders, update repair progress (Assigned → In Progress → Awaiting Parts → Resolved), log labor hours, and record materials used.
-4. **Auditability & Institutional Compliance**: Full cryptographic audit logging, status history trails, and safety hazard escalation protocols.
+### For landlords
+- Access a landlord workspace.
+- Submit and manage accommodation information.
+- Review property enquiries and listing activity.
 
----
+### For administrators
+- Access administration and compliance tools.
+- Review platform activity and support listing oversight.
 
-## ✨ Key Features
+Property availability and verification depend on the data and review workflows configured for the deployment. Do not treat sample or development data as confirmed real-world accommodation.
 
-### 🎓 Student Experience
-- **Embedded Cube Problem Key-In Card**: File maintenance requests directly from the student dashboard without opening extra modals.
-- **Assigned Cube Auto-Detection**: Pre-fills the student's assigned residence hall, block/floor, room, and cube bunk identifier.
-- **Common Facility Mode**: Instant dropdown cascade for reporting issues in shared washrooms, study lounges, dining halls, and corridors.
-- **Quick Fixture Chips**: One-click selection for standard cube fixtures (Bunk Bed Frame, Mattress, Study Lamp, Locker Latch, Power Socket).
-- **Safety Hazard Alerts**: Flags active electrical, water, or safety hazards for immediate escalation.
-- **Real-Time Tracking**: Visual status badges (*Pending Review*, *Assigned*, *In Progress*, *Awaiting Parts*, *Resolved*, *Closed*).
+## Technology
 
-### 🛠️ Administrative & Staff Tools
-- **Centralized Helpdesk Dashboard**: Real-time KPI counters (Pending Triage, Active Repairs, Critical Emergencies, Completed).
-- **Staff Assignment & Dispatch**: Assign technicians based on trade discipline (Carpentry, Electrical, Plumbing, Glazing).
-- **Location Hierarchy Management**: Manage campus buildings, residential blocks, floor levels, rooms, and cube bed capacities.
-- **User Account Management**: Create, deactivate, and assign students and staff with institutional ID codes.
-- **Immutable Audit Logs**: Records all ticket submissions, status changes, and administrative actions with timestamps and user identifiers.
+The repository currently includes:
 
----
+- **Frontend:** React, TypeScript, Vite and Tailwind CSS
+- **Backend:** Node.js and Express
+- **Database:** PostgreSQL with Drizzle ORM
+- **Authentication and platform services:** Firebase packages are included
+- **Maps and location:** Geolocation-related API routes
+- **AI assistance:** Google Gemini integration for the housing concierge
+- **Testing:** Node.js test runner through `tsx`
 
-## 🏗️ Technology Stack
+See `package.json` for the current dependency and script definitions.
 
-| Layer | Technologies |
-| :--- | :--- |
-| **Frontend** | React 19, TypeScript, Tailwind CSS, Lucide Icons, Motion |
-| **Backend** | Node.js, Express, RESTful API |
-| **Database** | SQLite (WAL mode, Foreign Keys enabled) with auto-migrations |
-| **Security** | Scrypt password hashing with unique salts, HMAC-SHA256 session token signatures, role-based access control (RBAC) |
-| **Testing** | Node.js native test runner (`tsx --test`) |
-| **Build Tooling** | Vite 8, TypeScript Compiler (`tsc`) |
+## Run locally
 
----
+### Requirements
 
-## 🚀 Getting Started
+- Node.js 20 or later
+- npm
+- A PostgreSQL database
+- The environment credentials required by the services you enable
 
-### Prerequisites
-- **Node.js**: Version 20.x or higher
-- **npm**: Version 9.x or higher
-
-### Installation
+### Setup
 
 1. Clone the repository:
+
    ```bash
-   git clone https://github.com/<YOUR_USERNAME>/<YOUR_REPO>.git
-   cd <YOUR_REPO>
+   git clone https://github.com/jacksonr-cell/CampuStay.git
+   cd CampuStay
    ```
 
 2. Install dependencies:
+
    ```bash
    npm install
    ```
 
-3. Start the full-stack development server:
+3. Create a local `.env` file using `.env.example` as a reference. Add valid credentials for the services configured in your environment. Never commit real API keys, database passwords, SMTP credentials or other secrets.
+
+4. Start the development server:
+
    ```bash
    npm run dev
    ```
-   Open your browser at `http://localhost:3000`.
 
----
+5. Open the local address printed by the server. The default port in the server configuration is `3000`.
 
-## 🧪 Available Scripts
+## Available commands
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts the full-stack development server with Vite middleware on port 3000 |
-| `npm run build` | Builds the frontend client bundle into `dist/` |
-| `npm start` | Starts the production full-stack Node.js server (`node server.ts`) |
-| `npm test` | Runs the automated security, database, and workflow test suite |
-| `npm run lint` | Runs the TypeScript compiler verification (`tsc --noEmit`) |
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Starts the Express server with Vite development middleware |
+| `npm run build` | Builds the frontend into `dist/` |
+| `npm run preview` | Previews the Vite production build |
+| `npm start` | Starts the server in production mode |
+| `npm test` | Runs the tests in `src/tests/` |
+| `npm run lint` | Runs TypeScript type-checking |
 
----
+## Environment configuration
 
-## 🔑 Initial Institutional Accounts & Provisioning
+The `.env.example` file lists the configuration keys currently used or anticipated by the project, including:
 
-The database initializes with verified baseline institutional accounts so the system can be administered immediately upon first deployment:
+- Application URL and database connection settings
+- Gemini API key for the AI concierge
+- Resend email delivery settings
+- Optional SMTP and notification webhook settings
 
-| Role | Email | Password | Access Level |
-| :--- | :--- | :--- | :--- |
-| **System Administrator** | `admin@merishaw.edu` | `Admin123!` | Full administrative & facility control |
-| **Maintenance Staff** | `carpenter@merishaw.edu` | `Staff123!` | Carpentry work orders & ticket updates |
-| **Maintenance Staff** | `electrician@merishaw.edu` | `Staff123!` | Electrical work orders & repairs |
-| **Student Resident** | `student.john@merishaw.edu` | `Student123!` | Mt. Meru Hall, Room 204, Cube 204-A |
-| **Student Resident** | `student.mary@merishaw.edu` | `Student123!` | Mt. Meru Hall, Room 204, Cube 204-B |
+Use deployment-provider environment settings for production secrets. Keep `.env` files containing real credentials out of Git.
 
-*Administrators can provision and deactivate accounts directly from the Administrator User Management screen.*
+## API health checks
 
----
+When the server is running, these endpoints report application health:
 
-## 🎨 School Brand Guidelines
+- `/api/health`
+- `/api/v1/health`
 
-The application strictly adheres to the official Merishaw visual identity:
+The application API routes are mounted under `/api/v1/`. See `server.ts` and the route files in `src/campus-connect/server/routes/` for the current endpoints.
 
-- **Primary Maroon**: `#681C32` (Header navigation, primary buttons, brand accents)
-- **Muted Gold**: `#B99A55` (Icons, subtle dividers, priority highlights)
-- **Charcoal Text**: `#263238` (High-contrast typography)
-- **Light Grey Background**: `#F4F5F7` (Clean dashboard layout)
-- **Card Background**: `#FFFFFF` (Structured white containers with subtle borders)
+## Project structure
 
----
+```text
+.
+├── src/
+│   └── campus-connect/
+│       ├── components/     # CampusStay interface and dashboards
+│       ├── context/        # Authentication context
+│       ├── api/            # API client
+│       └── server/
+│           └── routes/     # Express API routes
+├── public/                 # Static public assets
+├── server.ts               # Express and Vite server entry point
+├── vite.config.ts          # Vite configuration
+├── netlify.toml            # Netlify configuration
+└── package.json            # Dependencies and scripts
+```
 
-## 📄 License
+## Security notes
 
-This project is licensed under the Apache 2.0 License.
+- Never publish secrets, private keys, passwords or live database connection strings.
+- Configure production CORS, authentication, database access and email sending for the actual deployment domain.
+- Use verified production data before presenting a property as available or verified.
+- Review the security and privacy requirements applicable to personal information before launch.
+
+## Status
+
+CampusStay is under active development. Features, integrations and deployment configuration may change as the platform is completed and tested.
