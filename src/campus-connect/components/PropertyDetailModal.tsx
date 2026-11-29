@@ -171,7 +171,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   const currentImg =
     property.images[activeImageIndex]?.url ||
     property.images[0]?.url ||
-    '/src/assets/images/property_modern_studio_apartment_1793554949043.jpg';
+    '/assets/images/property_modern_studio_apartment_1793554949043.jpg';
 
   return (
     <div

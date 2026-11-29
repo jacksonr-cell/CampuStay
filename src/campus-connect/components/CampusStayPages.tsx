@@ -38,7 +38,7 @@ export const AboutView: React.FC<PageActionProps> = ({
       <div className="bg-[#F4EFE6]/[0.014] backdrop-blur-md border border-[#F4EFE6]/[0.07] rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
         <div className="lg:col-span-5 relative aspect-[4/3] lg:aspect-auto bg-[#1A1C18]/20">
           <img
-            src="/src/assets/images/uni_strathmore_madaraka_1793557834954.jpg"
+            src="/assets/images/uni_strathmore_madaraka_1793557834954.jpg"
             alt="Kenyan university campus buildings and walkway"
             loading="lazy"
             className="w-full h-full object-cover opacity-90"
@@ -278,7 +278,7 @@ export const FeaturesView: React.FC<PageActionProps> = ({
         <article className="bg-[#F4EFE6]/[0.014] backdrop-blur-md border border-[#F4EFE6]/[0.07] rounded-3xl overflow-hidden flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
           <div className="aspect-[16/9] w-full overflow-hidden bg-[#1A1C18]/25">
             <img
-              src="/src/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg"
+              src="/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg"
               alt="Bright student bedsitter interior"
               loading="lazy"
               className="w-full h-full object-cover"
@@ -322,7 +322,7 @@ export const FeaturesView: React.FC<PageActionProps> = ({
         <article className="bg-[#F4EFE6]/[0.014] backdrop-blur-md border border-[#F4EFE6]/[0.07] rounded-3xl overflow-hidden flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
           <div className="aspect-[16/9] w-full overflow-hidden bg-[#1A1C18]/25">
             <img
-              src="/src/assets/images/property_modern_studio_apartment_1793554949043.jpg"
+              src="/assets/images/property_modern_studio_apartment_1793554949043.jpg"
               alt="Modern student studio apartment property"
               loading="lazy"
               className="w-full h-full object-cover"

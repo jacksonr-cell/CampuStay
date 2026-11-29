@@ -16,7 +16,7 @@ The `backend-v2` architecture is a production-grade modular backend designed for
 | Extensions | `uuid-ossp`, `pg_trgm`, GiST spatial | Trigram-style multi-field search & Haversine geofencing |
 | Authentication | JWT access + refresh rotation, TOTP MFA | `/api/v1/auth/*` session & role endpoints + KDPA 2019 |
 | Cache / Queues | Redis 7 + BullMQ (email, notifications) | Direct synchronous execution in dev |
-| File Uploads | Provider-agnostic (`local` / `s3` / `cloudinary`) + `sharp` | Local verified property assets in `/src/assets/images/` |
+| File Uploads | Provider-agnostic (`local` / `s3` / `cloudinary`) + `sharp` | Bundled property photos in `public/assets/images/`, served at `/assets/images/` |
 | Real-time | Socket.io WebSocket Gateway (`/ws`) | Instant REST polling / state refresh |
 
 ---

@@ -10,5 +10,7 @@ coverage/
 .aistudio/
 .playwright-cli/
 *.png
-!src/assets/images/*.png
 !public/**/*.png
+
+# Local Netlify folder
+.netlify

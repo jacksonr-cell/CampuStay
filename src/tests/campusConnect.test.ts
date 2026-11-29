@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { WelcomeHero } from '../campus-connect/components/WelcomeHero.tsx';
 import {
   KENYA_COUNTIES,
   KENYA_UNIVERSITIES,
@@ -99,5 +103,27 @@ test('CampusStay: Seeded Area Properties Use Real Campus Photos & Accurate KES P
     assert.equal(prop.currency, 'KES');
     assert.ok(prop.county && prop.county.length > 0, `${prop.title} must specify a county`);
     assert.ok(prop.neighborhood && prop.neighborhood.length > 0, `${prop.title} must specify neighborhood/area`);
+  }
+});
+
+test('CampusStay: Homepage and catalog photos resolve to published files', () => {
+  const homeMarkup = renderToStaticMarkup(createElement(WelcomeHero, {
+    universities: KENYA_UNIVERSITIES,
+    onBrowseExplore: () => {}
+  }));
+  const homepageImages = Array.from(
+    homeMarkup.matchAll(/<(?:img|image)\b[^>]+\b(?:src|href)="([^"]+)"/g),
+    ([, imageUrl]) => imageUrl
+  );
+  assert.ok(homepageImages.length > 0);
+
+  const imageUrls = new Set([
+    ...homepageImages,
+    ...KENYA_UNIVERSITIES.map((university) => university.imageUrl),
+    ...INITIAL_PROPERTIES.flatMap((property) => property.images.map((image) => image.url))
+  ]);
+  for (const imageUrl of imageUrls) {
+    assert.ok(imageUrl?.startsWith('/assets/images/'), `Not a published photo URL: ${imageUrl}`);
+    assert.ok(existsSync(new URL(`../../public${imageUrl}`, import.meta.url)), `Missing photo: ${imageUrl}`);
   }
 });

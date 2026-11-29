@@ -523,7 +523,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
     const activeImg =
       activeProperty?.images.find((i) => i.isPrimary)?.url ||
       activeProperty?.images[0]?.url ||
-      '/src/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
+      '/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
 
     const activeSaved = activeProperty ? savedPropertyIds.has(activeProperty.id) : false;
 
@@ -536,7 +536,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
       >
         {/* Atmospheric Studio Lounge Backdrop */}
         <img
-          src="/src/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
+          src="/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
@@ -799,7 +799,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                 const imgUrl =
                   property.images.find((i) => i.isPrimary)?.url ||
                   property.images[0]?.url ||
-                  '/src/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
+                  '/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
 
                 const baseTranslateX =
                   offset === 0
@@ -1168,7 +1168,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
       {/* Fixed Atmospheric Architectural Background Photo (shared calmly across Grid, Map & Universities) */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
         <img
-          src="/src/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
+          src="/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-center opacity-45 scale-105"

@@ -213,7 +213,7 @@ export const CampusConnectApp: React.FC = () => {
       {showSharedAmbientBackdrop && (
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
           <img
-            src="/src/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
+            src="/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
             alt=""
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center opacity-[0.44] scale-[1.03]"
