@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: campusstay-api
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npx tsx server.ts
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PGSSLMODE
+        value: require
+      - key: SQL_HOST
+        sync: false
+      - key: SQL_DB_NAME
+        sync: false
+      - key: SQL_USER
+        sync: false
+      - key: SQL_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: CONTACT_RECIPIENT_EMAIL
+        sync: false
+      - key: CONTACT_RECIPIENT_PHONE
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_NAME
+        value: CampusStay Verification Desk
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+    # Upload the Firebase service-account JSON as a Render Secret File
+    # named firebase-service-account.json before deploying.
