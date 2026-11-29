@@ -6,15 +6,15 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
-googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-export async function signInWithGooglePopup() {
+export async function signInWithGooglePopup(emailHint?: string) {
+  googleAuthProvider.setCustomParameters({
+    prompt: 'select_account',
+    ...(emailHint ? { login_hint: emailHint.trim() } : {})
+  });
   const credential = await signInWithPopup(auth, googleAuthProvider);
   const idToken = await credential.user.getIdToken();
-  return {
-    firebaseUser: credential.user,
-    idToken
-  };
+  return { firebaseUser: credential.user, idToken };
 }
 
 export async function signOutFirebase() {
