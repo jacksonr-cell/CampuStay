@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+*.db*
+.aistudio/
+.playwright-cli/
+*.png
+!src/assets/images/*.png
+!public/**/*.png

@@ -1,0 +1,6 @@
+{
+  "name": "CampusStay",
+  "description": "Verified Kenyan student accommodation discovery platform connecting students directly with KYC-verified landlords across all 47 counties with transparent monthly KES pricing and zero broker fees.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

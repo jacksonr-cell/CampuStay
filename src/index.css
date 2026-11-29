@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@theme {
+  --color-dusk: #1A1C18;
+  --color-dusk-elevated: #242722;
+  --color-dusk-stone: #2E322B;
+  --color-cream: #F4EFE6;
+  --color-cream-muted: #B8B1A5;
+  --color-amber-accent: #C9894B;
+  --color-amber-hover: #DDA165;
+  --color-emerald-verified: #4ADE80;
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  :root {
+    --cs-bg: #1A1C18;
+    --cs-surface: #242722;
+    --cs-muted: #2E322B;
+    --cs-border: rgba(244, 239, 230, 0.14);
+    --cs-ink: #F4EFE6;
+    --cs-ink-muted: #B8B1A5;
+    --cs-accent: #C9894B;
+    --cs-accent-hover: #DDA165;
+    --cs-verified: #4ADE80;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    position: relative;
+    width: 100%;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #F4EFE6;
+    background-color: #1A1C18;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+@keyframes modalSharedExpand {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-shared-expand {
+  animation: modalSharedExpand 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes opsPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-ops-enter {
+  animation: opsPanelEnter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-shared-expand,
+  .animate-ops-enter {
+    animation: none !important;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
