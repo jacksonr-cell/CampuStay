@@ -1,2 +1,7 @@
 [build.environment]
 SECRETS_SCAN_OMIT_KEYS = "CONTACT_RECIPIENT_EMAIL,CONTACT_RECIPIENT_PHONE,RESEND_FROM_EMAIL,RESEND_FROM_NAME,SMTP_HOST,SMTP_USER"
+
+[[redirects]]
+from = "/src/assets/images/*"
+to = "/assets/images/:splat"
+status = 200

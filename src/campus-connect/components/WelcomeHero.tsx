@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { PropertyType, University } from '../types.ts';
 import type { ExploreViewMode } from './ExploreScrollGallery.tsx';
@@ -7,6 +7,8 @@ interface WelcomeHeroProps {
   universities: University[];
   onBrowseExplore: (mode?: ExploreViewMode, propertyType?: PropertyType | 'all') => void;
 }
+
+const HERO_IMAGE = '/assets/images/hero_campusstay_savanna_pavilion_1795796638662.jpg';
 
 const RESIDENCE_SHOWCASE: {
   id: PropertyType;
@@ -22,7 +24,7 @@ const RESIDENCE_SHOWCASE: {
     description:
       'Budget-friendly shared rooms steps from university gates with study desks, utilities included, and caretaker presence.',
     cta: 'View Hostels',
-    image: '/src/assets/images/property_hostel_shared_room_1793554949001.jpg',
+    image: '/assets/images/property_hostel_shared_room_1793554949001.jpg',
     alt: 'Furnished shared student hostel wing with warm timber study desks'
   },
   {
@@ -31,7 +33,7 @@ const RESIDENCE_SHOWCASE: {
     description:
       'Self-contained en-suite bedsitters with private balconies, reliable water and Wi-Fi, and clear monthly KES rent.',
     cta: 'View Bedsitters',
-    image: '/src/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
+    image: '/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
     alt: 'Bright student bedsitter with balcony overlooking greenery'
   },
   {
@@ -40,7 +42,7 @@ const RESIDENCE_SHOWCASE: {
     description:
       'Quiet architectural studios built for senior undergraduates and postgraduates seeking calm study space near campus.',
     cta: 'View Studios',
-    image: '/src/assets/images/property_modern_studio_apartment_1793554949043.jpg',
+    image: '/assets/images/property_modern_studio_apartment_1793554949043.jpg',
     alt: 'Modern architectural student studio apartment interior'
   }
 ];
@@ -49,6 +51,8 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
   universities,
   onBrowseExplore
 }) => {
+  const buildingClipId = useId();
+
   return (
     <div className="relative bg-transparent text-[#F4EFE6] overflow-hidden">
       {/* ══════════════════════════════════════════════════════════════════════
@@ -59,7 +63,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
         className="relative z-10 min-h-screen flex flex-col justify-between overflow-hidden pt-16"
       >
         <img
-          src="/src/assets/images/hero_campusstay_savanna_pavilion_1795796638662.jpg"
+          src={HERO_IMAGE}
           alt="Modern Kenyan cantilevered student residence pavilion at dusk"
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover object-center select-none"
@@ -75,13 +79,19 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
         />
 
         {/* Foreground Building Silhouette Cutout (overlays lower "US" of CAMPUS, stays behind "stay") */}
-        <img
-          src="/src/assets/images/hero_campusstay_savanna_building_fg.png"
-          alt=""
+        <svg
+          viewBox="0 0 1376 768"
+          preserveAspectRatio="xMidYMid slice"
           aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none z-[15]"
-        />
+          className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none z-[15]"
+        >
+          <defs>
+            <clipPath id={buildingClipId}>
+              <path d="M583 510L583 518L596 521L596 548L615 553L615 564L674 568L711 595L805 607L858 581L1137 631L1286 614L1286 349L1335 335L1335 323L1286 315L1286 289L1133 275L1133 298L1049 296L668 403L668 411L687 411L687 425L659 429L646 441L591 448Z" />
+            </clipPath>
+          </defs>
+          <image href={HERO_IMAGE} width="1376" height="768" clipPath={`url(#${buildingClipId})`} />
+        </svg>
 
         {/* Smooth Bottom Editorial Blend Over Lower Savanna Slope */}
         <div
@@ -216,7 +226,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
       >
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
           <img
-            src="/src/assets/images/hero_campusstay_twilight_residence_1795759694662.jpg"
+            src="/assets/images/hero_campusstay_twilight_residence_1795759694662.jpg"
             alt=""
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center opacity-30 blur-[1px]"
@@ -234,7 +244,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
           <div className="lg:col-span-6 grid grid-cols-2 gap-4 sm:gap-5">
             <div className="aspect-[3/4] rounded-3xl overflow-hidden shadow-[0_22px_54px_rgba(0,0,0,0.45)] bg-[#242722]">
               <img
-                src="/src/assets/images/cube_study_bedroom_1792678996793.jpg"
+                src="/assets/images/cube_study_bedroom_1792678996793.jpg"
                 alt="Calm study bedroom inside a verified CampusStay student residence"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
@@ -242,7 +252,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
             </div>
             <div className="aspect-[3/4] rounded-3xl overflow-hidden shadow-[0_22px_54px_rgba(0,0,0,0.45)] bg-[#242722] mt-6 sm:mt-10">
               <img
-                src="/src/assets/images/prop_egerton_garden_apartment_1795759696487.jpg"
+                src="/assets/images/prop_egerton_garden_apartment_1795759696487.jpg"
                 alt="Green courtyard apartment residence near university campus"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
@@ -283,7 +293,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
       >
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
           <img
-            src="/src/assets/images/uni_strathmore_madaraka_1793557834954.jpg"
+            src="/assets/images/uni_strathmore_madaraka_1793557834954.jpg"
             alt=""
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center opacity-20 blur-[2px]"
@@ -326,7 +336,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
           <div className="lg:col-span-6 order-1 lg:order-2">
             <div className="aspect-[16/10] w-full rounded-3xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.45)] bg-[#242722]">
               <img
-                src="/src/assets/images/prop_kabarak_one_bedroom_1795759694647.jpg"
+                src="/assets/images/prop_kabarak_one_bedroom_1795759694647.jpg"
                 alt="Modern student apartment residence framed by campus trees"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"

@@ -22,14 +22,14 @@ interface LandlordDashboardProps {
 }
 
 const SHOWCASE_PHOTOS = [
-  { url: '/src/assets/images/uni_strathmore_madaraka_1793557834954.jpg', label: 'Strathmore Campus' },
-  { url: '/src/assets/images/uni_uon_main_campus_1793557835336.jpg', label: 'UoN Nairobi Campus' },
-  { url: '/src/assets/images/uni_jkuat_juja_campus_1793557835336.jpg', label: 'JKUAT Juja Campus' },
-  { url: '/src/assets/images/uni_kenyatta_university_1793557964888.jpg', label: 'Kenyatta Univ Campus' },
-  { url: '/src/assets/images/uni_tum_mombasa_campus_1795793647665.jpg', label: 'TUM Mombasa Campus' },
-  { url: '/src/assets/images/uni_maseno_kisumu_campus_1795793648158.jpg', label: 'Maseno Kisumu Campus' },
-  { url: '/src/assets/images/uni_mmust_kakamega_campus_1795793648463.jpg', label: 'MMUST Kakamega' },
-  { url: '/src/assets/images/uni_dekut_nyeri_campus_1795793649543.jpg', label: 'DeKUT Nyeri Campus' }
+  { url: '/assets/images/uni_strathmore_madaraka_1793557834954.jpg', label: 'Strathmore Campus' },
+  { url: '/assets/images/uni_uon_main_campus_1793557835336.jpg', label: 'UoN Nairobi Campus' },
+  { url: '/assets/images/uni_jkuat_juja_campus_1793557835336.jpg', label: 'JKUAT Juja Campus' },
+  { url: '/assets/images/uni_kenyatta_university_1793557964888.jpg', label: 'Kenyatta Univ Campus' },
+  { url: '/assets/images/uni_tum_mombasa_campus_1795793647665.jpg', label: 'TUM Mombasa Campus' },
+  { url: '/assets/images/uni_maseno_kisumu_campus_1795793648158.jpg', label: 'Maseno Kisumu Campus' },
+  { url: '/assets/images/uni_mmust_kakamega_campus_1795793648463.jpg', label: 'MMUST Kakamega' },
+  { url: '/assets/images/uni_dekut_nyeri_campus_1795793649543.jpg', label: 'DeKUT Nyeri Campus' }
 ];
 
 export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({

@@ -18,7 +18,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
   const primaryImg =
     property.images.find((img) => img.isPrimary)?.url ||
     property.images[0]?.url ||
-    '/src/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
+    '/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
 
   const typeLabels: Record<string, string> = {
     studio: 'Studio Unit',
