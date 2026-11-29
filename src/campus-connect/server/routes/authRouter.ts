@@ -25,7 +25,7 @@ authRouter.get('/me', requireAuth, async (req: AuthenticatedRequest, res) => {
 // Login and registration are backed by Firebase Authentication.
 // The requireAuth middleware verifies the Firebase ID token before either route runs.
 authRouter.post('/login', requireAuth, async (req: AuthenticatedRequest, res) => {
-  res.json({ success: true, data: { user: req.user }, message: 'Authenticated with Firebase.' });
+  res.json({ success: true, data: req.user, message: 'Authenticated with Firebase.' });
 });
 
 authRouter.post('/register', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -39,7 +39,7 @@ authRouter.post('/register', requireAuth, async (req: AuthenticatedRequest, res)
     });
     res.status(200).json({
       success: true,
-      data: { user },
+      data: user,
       message: 'CampusStay profile saved.'
     });
   } catch (err: any) {
