@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: campusstay-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install && npm run build
+    startCommand: npx tsx server.ts
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PGSSLMODE
+        value: require
+      - key: SQL_HOST
+        sync: false
+      - key: SQL_DB_NAME
+        sync: false
+      - key: SQL_USER
+        sync: false
+      - key: SQL_PASSWORD
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+      - key: APP_URL
+        value: https://campustay-mdn0.netlify.app
+      - key: CONTACT_RECIPIENT_EMAIL
+        sync: false
+      - key: CONTACT_RECIPIENT_PHONE
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_NAME
+        value: CampusStay Verification Desk
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+    # Add firebase-service-account.json as a Render Secret File before deployment.
