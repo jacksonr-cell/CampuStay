@@ -3,6 +3,7 @@
   "appId": "1:86662192542:web:758effed732540da688a8f",
   "apiKey": "AIzaSyCL3nGD4xGBugjoBlckZCqkY1XBaPBakac",
   "authDomain": "charming-mercury-5n2tx.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-campusstay-7fe03c51-f05d-4450-9424-c55ca07798b4",
   "storageBucket": "charming-mercury-5n2tx.firebasestorage.app",
   "messagingSenderId": "86662192542",
   "measurementId": "",

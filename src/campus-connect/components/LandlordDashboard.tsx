@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext.tsx';
 import { campusStayApi } from '../api/client.ts';
 import type { Property, University, AccommodationBooking } from '../types.ts';
+import { isSafeHttpOrAssetUrl } from '../utils/assetUrl.ts';
 
 interface LandlordDashboardProps {
   universities: University[];
@@ -22,14 +23,14 @@ interface LandlordDashboardProps {
 }
 
 const SHOWCASE_PHOTOS = [
-  { url: '/assets/images/uni_strathmore_madaraka_1793557834954.jpg', label: 'Strathmore Campus' },
-  { url: '/assets/images/uni_uon_main_campus_1793557835336.jpg', label: 'UoN Nairobi Campus' },
-  { url: '/assets/images/uni_jkuat_juja_campus_1793557835336.jpg', label: 'JKUAT Juja Campus' },
-  { url: '/assets/images/uni_kenyatta_university_1793557964888.jpg', label: 'Kenyatta Univ Campus' },
-  { url: '/assets/images/uni_tum_mombasa_campus_1795793647665.jpg', label: 'TUM Mombasa Campus' },
-  { url: '/assets/images/uni_maseno_kisumu_campus_1795793648158.jpg', label: 'Maseno Kisumu Campus' },
-  { url: '/assets/images/uni_mmust_kakamega_campus_1795793648463.jpg', label: 'MMUST Kakamega' },
-  { url: '/assets/images/uni_dekut_nyeri_campus_1795793649543.jpg', label: 'DeKUT Nyeri Campus' }
+  { url: '/images/uni_strathmore_madaraka_1793557834954.jpg', label: 'Strathmore Campus' },
+  { url: '/images/uni_uon_main_campus_1793557835336.jpg', label: 'UoN Nairobi Campus' },
+  { url: '/images/uni_jkuat_juja_campus_1793557835336.jpg', label: 'JKUAT Juja Campus' },
+  { url: '/images/uni_kenyatta_university_1793557964888.jpg', label: 'Kenyatta Univ Campus' },
+  { url: '/images/uni_tum_mombasa_campus_1795793647665.jpg', label: 'TUM Mombasa Campus' },
+  { url: '/images/uni_maseno_kisumu_campus_1795793648158.jpg', label: 'Maseno Kisumu Campus' },
+  { url: '/images/uni_mmust_kakamega_campus_1795793648463.jpg', label: 'MMUST Kakamega' },
+  { url: '/images/uni_dekut_nyeri_campus_1795793649543.jpg', label: 'DeKUT Nyeri Campus' }
 ];
 
 export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
@@ -60,6 +61,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
   const [newAddress, setNewAddress] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [selectedPhoto, setSelectedPhoto] = useState(SHOWCASE_PHOTOS[0].url);
+  const [customPhotoUrl, setCustomPhotoUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -86,6 +88,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
   }, [showCreateModal, respondingInquiry, showKycModal]);
 
   const loadDashboardData = async () => {
+    if (!currentUser || (currentUser.role !== 'landlord' && currentUser.role !== 'admin')) return;
     setLoading(true);
     setActionError('');
     try {
@@ -103,8 +106,12 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
   };
 
   useEffect(() => {
-    loadDashboardData();
-  }, [currentUser.id]);
+    void loadDashboardData();
+  }, [currentUser?.id]);
+
+  if (!currentUser || (currentUser.role !== 'landlord' && currentUser.role !== 'admin')) {
+    return null;
+  }
 
   const handleConfirmVacancy = async (propertyId: string, currentAvailable: boolean) => {
     setActionError('');
@@ -141,6 +148,13 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       const selectedCampus =
         selectedUni?.campuses.find((c) => c.id === newCampusId) || selectedUni?.campuses[0];
       const campusPhoto = selectedUni?.imageUrl || selectedPhoto;
+      const trimmedCustomPhoto = customPhotoUrl.trim();
+      if (trimmedCustomPhoto && !isSafeHttpOrAssetUrl(trimmedCustomPhoto)) {
+        setActionError('Custom photo URL must start with https://, http://, or /images/.');
+        setIsSubmitting(false);
+        return;
+      }
+      const chosenPhotoUrl = trimmedCustomPhoto || selectedPhoto || campusPhoto;
 
       const payload = {
         landlordId: currentUser.id,
@@ -163,7 +177,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
         rules: ['quiet_hours_10pm', 'visitors_allowed_until_9pm'],
         images: [
           {
-            url: selectedPhoto || campusPhoto,
+            url: chosenPhotoUrl,
             caption: `${selectedUni?.shortName || 'University'} Campus Environs`,
             isPrimary: true
           }
@@ -175,10 +189,11 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       setNewTitle('');
       setNewAddress('');
       setNewDescription('');
+      setCustomPhotoUrl('');
       await loadDashboardData();
       onPropertyCreated();
     } catch (err: any) {
-      setActionError(err?.message || 'Failed to publish property listing.');
+      setActionError(err?.message || 'Failed to submit property listing.');
     } finally {
       setIsSubmitting(false);
     }
@@ -188,8 +203,8 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
     e.preventDefault();
     setActionError('');
     try {
-      await campusStayApi.submitKyc(currentUser.id, kycDocUrl);
-      setCurrentUser({ ...currentUser, kycStatus: 'pending' });
+      const updatedUser = await campusStayApi.submitKyc(currentUser.id, kycDocUrl);
+      setCurrentUser(updatedUser);
       setShowKycModal(false);
     } catch (err: any) {
       setActionError(err?.message || 'Failed to submit verification documents.');
@@ -367,6 +382,14 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                       <span className="text-[#B8B1A5]" aria-hidden="true">·</span>
                       <span className="font-mono text-[#B8B1A5] tabular-nums">
                         Deposit: KES {prop.deposit.toLocaleString()}
+                      </span>
+                      <span className="text-[#B8B1A5]" aria-hidden="true">·</span>
+                      <span
+                        className={`font-mono font-semibold text-[11px] ${
+                          prop.isVerified ? 'text-[#4ADE80]' : 'text-amber-300'
+                        }`}
+                      >
+                        {prop.isVerified ? 'Verified & Live' : 'Pending Admin Review'}
                       </span>
                     </div>
                   </div>
@@ -610,33 +633,52 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
               </div>
 
               {/* Photo Selector */}
-              <div>
-                <label className="block font-semibold mb-1.5 text-[#F4EFE6]">Select Showcase Image</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {SHOWCASE_PHOTOS.map((photo) => (
-                    <button
-                      type="button"
-                      key={photo.url}
-                      onClick={() => setSelectedPhoto(photo.url)}
-                      className={`relative aspect-[4/3] rounded-lg overflow-hidden border-2 cursor-pointer transition-colors duration-150 text-left ${
-                        selectedPhoto === photo.url
-                          ? 'border-[#C9894B]'
-                          : 'border-[#F4EFE6]/15 opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={photo.url}
-                        alt={photo.label}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                      <span className="absolute bottom-0 inset-x-0 px-1.5 py-1 bg-[#1A1C18]/90 text-[#F4EFE6] text-[10px] truncate text-center">
-                        {photo.label}
-                      </span>
-                    </button>
-                  ))}
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-semibold mb-1 text-[#F4EFE6]">
+                    Custom Property Photo URL (optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={customPhotoUrl}
+                    onChange={(e) => setCustomPhotoUrl(e.target.value)}
+                    placeholder="https://... (leave empty to use selected showcase photo)"
+                    className="w-full p-2.5 bg-[#1A1C18] border border-[#F4EFE6]/15 rounded-lg text-[#F4EFE6] placeholder-[#B8B1A5]/50 focus:outline-none focus:border-[#C9894B] transition-colors duration-150"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold mb-1.5 text-[#F4EFE6]">Select Showcase Image</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {SHOWCASE_PHOTOS.map((photo) => (
+                      <button
+                        type="button"
+                        key={photo.url}
+                        onClick={() => setSelectedPhoto(photo.url)}
+                        className={`relative aspect-[4/3] rounded-lg overflow-hidden border-2 cursor-pointer transition-colors duration-150 text-left ${
+                          selectedPhoto === photo.url && !customPhotoUrl.trim()
+                            ? 'border-[#C9894B]'
+                            : 'border-[#F4EFE6]/15 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={photo.url}
+                          alt={photo.label}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute bottom-0 inset-x-0 px-1.5 py-1 bg-[#1A1C18]/90 text-[#F4EFE6] text-[10px] truncate text-center">
+                          {photo.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
+
+              <p className="text-[11px] text-[#B8B1A5] bg-[#1A1C18] border border-[#F4EFE6]/10 rounded-lg p-2.5">
+                New property submissions enter moderation review and become visible to students once verified by CampusStay administrators.
+              </p>
 
               <div className="flex justify-end gap-2.5 pt-3 border-t border-[#F4EFE6]/12">
                 <button
@@ -651,7 +693,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                   disabled={isSubmitting}
                   className="px-5 py-2 font-bold bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] rounded-lg transition-colors duration-150 cursor-pointer"
                 >
-                  {isSubmitting ? 'Publishing...' : 'Publish Listing'}
+                  {isSubmitting ? 'Submitting...' : 'Submit for Verification'}
                 </button>
               </div>
             </form>

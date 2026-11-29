@@ -44,6 +44,7 @@ export const users = pgTable('users', {
   fullName: text('full_name').notNull(),
   phoneNumber: text('phone_number'),
   role: text('role').notNull().default('student'),
+  passwordHash: text('password_hash'),
   avatarUrl: text('avatar_url'),
   university: text('university'),
   studentId: text('student_id'),

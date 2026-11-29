@@ -2,6 +2,8 @@ import React from 'react';
 import { Heart, ShieldCheck, MapPin, Star, ArrowUpRight } from 'lucide-react';
 import type { Property } from '../types.ts';
 
+import { normalizeAssetUrl } from '../utils/assetUrl.ts';
+
 interface PropertyCardProps {
   property: Property;
   isSaved: boolean;
@@ -16,9 +18,9 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
   onClick
 }) => {
   const primaryImg =
-    property.images.find((img) => img.isPrimary)?.url ||
-    property.images[0]?.url ||
-    '/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
+    normalizeAssetUrl(property.images.find((img) => img.isPrimary)?.url) ||
+    normalizeAssetUrl(property.images[0]?.url) ||
+    '/images/uni_strathmore_madaraka_1793557834954.jpg';
 
   const typeLabels: Record<string, string> = {
     studio: 'Studio Unit',

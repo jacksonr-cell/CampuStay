@@ -1,7 +1,12 @@
-import { eq, desc, or } from 'drizzle-orm';
+import { and, desc, eq, isNull, or } from 'drizzle-orm';
 import { db } from './index.ts';
 import { users, properties, inquiries, reviews, reports, auditLogs } from './schema.ts';
 import type { User, UserRole, KycStatus } from '../campus-connect/types.ts';
+import {
+  hashPassword,
+  verifyConstantTimeSecret,
+  verifyPassword
+} from '../campus-connect/server/utils/session.ts';
 
 function mapRowToUser(row: typeof users.$inferSelect): User {
   return {
@@ -33,7 +38,8 @@ export async function getOrCreateUser(
       return mapRowToUser(existing[0]);
     }
 
-    const byEmail = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+    const normalizedEmail = email.trim().toLowerCase();
+    const byEmail = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
     if (byEmail.length > 0) {
       return mapRowToUser(byEmail[0]);
     }
@@ -42,8 +48,8 @@ export async function getOrCreateUser(
       .insert(users)
       .values({
         uid,
-        email: email.toLowerCase(),
-        fullName: name || email.split('@')[0] || 'CampusStay Member',
+        email: normalizedEmail,
+        fullName: name || normalizedEmail.split('@')[0] || 'CampusStay Member',
         role: 'student',
         avatarUrl: avatarUrl ?? null,
         isVerified: true,
@@ -85,23 +91,167 @@ export async function getUserByEmail(email: string): Promise<User | undefined> {
   }
 }
 
+export async function authenticateUserWithPassword(
+  email: string,
+  password: string
+): Promise<{ user: User | null; error?: string }> {
+  try {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized || !password) {
+      return { user: null, error: 'Email and password are required.' };
+    }
+
+    const rows = await db.select().from(users).where(eq(users.email, normalized)).limit(1);
+    const row = rows[0];
+    if (!row) {
+      return { user: null, error: 'Invalid email or password.' };
+    }
+
+    if (row.role === 'admin') {
+      const configuredAdminPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+      const matchesEnvPasscode =
+        configuredAdminPasscode.length > 0 &&
+        verifyConstantTimeSecret(password, configuredAdminPasscode);
+      const matchesDbHash = Boolean(row.passwordHash) && verifyPassword(password, row.passwordHash);
+
+      if (!matchesEnvPasscode && !matchesDbHash) {
+        return { user: null, error: 'Invalid administrator credentials.' };
+      }
+
+      return { user: mapRowToUser(row) };
+    }
+
+    if (!row.passwordHash) {
+      return {
+        user: null,
+        error: 'This account has no password configured. Sign in with Google or register a new account.'
+      };
+    }
+
+    if (!verifyPassword(password, row.passwordHash)) {
+      return { user: null, error: 'Invalid email or password.' };
+    }
+
+    return { user: mapRowToUser(row) };
+  } catch (error) {
+    throw new Error('Authentication verification failed', { cause: error });
+  }
+}
+
+export async function getAdminClaimStatus(): Promise<{ requiresClaim: boolean }> {
+  try {
+    const configuredAdminPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+    if (configuredAdminPasscode.length > 0) {
+      return { requiresClaim: false };
+    }
+
+    const adminRows = await db.select().from(users).where(eq(users.role, 'admin'));
+    const hasClaimedAdmin = adminRows.some((row) => Boolean(row.passwordHash));
+    return { requiresClaim: adminRows.length > 0 && !hasClaimedAdmin };
+  } catch (error) {
+    throw new Error('Failed to check administrator setup status', { cause: error });
+  }
+}
+
+export async function claimFirstAdminPassword(
+  email: string,
+  password: string
+): Promise<{ user: User | null; error?: string; status?: number }> {
+  try {
+    const configuredAdminPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+    if (configuredAdminPasscode.length > 0) {
+      return {
+        user: null,
+        error: 'Administrator passcode is managed by server environment configuration.',
+        status: 403
+      };
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password || password.length < 8) {
+      return {
+        user: null,
+        error: 'Administrator email and a password of at least 8 characters are required.',
+        status: 400
+      };
+    }
+
+    const adminRows = await db.select().from(users).where(eq(users.role, 'admin'));
+    if (adminRows.some((row) => Boolean(row.passwordHash))) {
+      return {
+        user: null,
+        error: 'Administrator setup has already been claimed.',
+        status: 403
+      };
+    }
+
+    const newHash = hashPassword(password);
+    const [updated] = await db
+      .update(users)
+      .set({ passwordHash: newHash })
+      .where(
+        and(
+          eq(users.role, 'admin'),
+          eq(users.email, normalizedEmail),
+          isNull(users.passwordHash)
+        )
+      )
+      .returning();
+
+    if (!updated) {
+      return {
+        user: null,
+        error: 'Email does not match an unclaimed administrator account.',
+        status: 403
+      };
+    }
+
+    await db.insert(auditLogs).values({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      actorUid: updated.uid,
+      actorName: updated.fullName,
+      action: 'ADMIN_CREDENTIALS_CLAIMED',
+      entityType: 'User',
+      entityId: updated.uid,
+      details: 'First-run administrator password claimed and locked.'
+    });
+
+    return { user: mapRowToUser(updated) };
+  } catch (error) {
+    throw new Error('Failed to claim administrator credentials', { cause: error });
+  }
+}
+
 export async function registerLocalUser(data: {
   email: string;
   fullName: string;
+  password: string;
   role?: string;
   phoneNumber?: string;
   university?: string;
 }): Promise<User> {
   try {
     const normalizedEmail = data.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      throw new Error('Please enter a valid email address.');
+    }
+
+    if (!data.password || data.password.length < 6) {
+      throw new Error('Password must be at least 6 characters long.');
+    }
+
+    if (data.role === 'admin') {
+      throw new Error('Administrator accounts cannot be created via public registration.');
+    }
+
     const existing = await getUserByEmail(normalizedEmail);
     if (existing) {
       throw new Error('An account with this email already exists.');
     }
 
-    const role: UserRole =
-      data.role === 'landlord' || data.role === 'admin' ? data.role : 'student';
-    const uid = `usr-${Date.now()}`;
+    const role: UserRole = data.role === 'landlord' ? 'landlord' : 'student';
+    const uid = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const passwordHash = hashPassword(data.password);
 
     const [created] = await db
       .insert(users)
@@ -109,9 +259,10 @@ export async function registerLocalUser(data: {
         uid,
         email: normalizedEmail,
         fullName: data.fullName.trim(),
-        phoneNumber: data.phoneNumber || '+254 700 000 000',
+        passwordHash,
+        phoneNumber: data.phoneNumber?.trim() || null,
         role,
-        university: data.university || null,
+        university: role === 'student' ? data.university?.trim() || null : null,
         isVerified: role === 'student',
         kycStatus: role === 'landlord' ? 'unverified' : 'verified'
       })
@@ -129,7 +280,13 @@ export async function registerLocalUser(data: {
 
     return mapRowToUser(created);
   } catch (error) {
-    if (error instanceof Error && error.message.includes('already exists')) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('already exists') ||
+        error.message.includes('Password') ||
+        error.message.includes('valid email') ||
+        error.message.includes('Administrator'))
+    ) {
       throw error;
     }
     throw new Error('Database write failed during account registration', { cause: error });
@@ -182,12 +339,10 @@ export async function verifyLandlordKyc(
 
     if (!updated) return null;
 
-    if (approved) {
-      await db
-        .update(properties)
-        .set({ isVerified: true, landlordVerified: true, updatedAt: new Date() })
-        .where(eq(properties.landlordUid, landlordUid));
-    }
+    await db
+      .update(properties)
+      .set({ landlordVerified: approved, updatedAt: new Date() })
+      .where(eq(properties.landlordUid, landlordUid));
 
     await db.insert(auditLogs).values({
       id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -241,16 +396,21 @@ export async function deleteUserData(userUid: string): Promise<boolean> {
   try {
     const existing = await getUserByUid(userUid);
     if (!existing) return false;
+    if (existing.role === 'admin') {
+      throw new Error('Administrator accounts cannot be anonymized via self-service erasure.');
+    }
 
     await db
       .update(users)
       .set({
         fullName: 'Deactivated User',
         email: `anonymized_${Date.now()}@campusstay.invalid`,
+        passwordHash: null,
         phoneNumber: null,
         studentId: null,
         isVerified: false,
-        kycStatus: 'unverified'
+        kycStatus: 'unverified',
+        kycDocumentUrl: null
       })
       .where(eq(users.uid, userUid));
 
@@ -268,6 +428,8 @@ export async function deleteUserData(userUid: string): Promise<boolean> {
 
     return true;
   } catch (error) {
+    if (error instanceof Error && error.message.includes('Administrator')) throw error;
     throw new Error('Database update failed while fulfilling Right to Erasure', { cause: error });
   }
 }
+

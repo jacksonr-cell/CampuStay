@@ -37,7 +37,10 @@ export function getAuthToken(): string | null {
 }
 
 function buildHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const headers: Record<string, string> = { ...extra };
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'XMLHttpRequest',
+    ...extra
+  };
   if (inMemoryAuthToken) {
     headers.Authorization = `Bearer ${inMemoryAuthToken}`;
   }
@@ -247,12 +250,16 @@ export const campusStayApi = {
     return handleResponse<Property>(res);
   },
 
-  async deleteProperty(propertyId: string, landlordId: string): Promise<void> {
-    const res = await fetch(`${API_BASE}/landlord/properties/${propertyId}?landlordId=${encodeURIComponent(landlordId)}`, {
+  async deleteProperty(propertyId: string, landlordId?: string): Promise<void> {
+    const qs = landlordId ? `?landlordId=${encodeURIComponent(landlordId)}` : '';
+    const res = await fetch(`${API_BASE}/landlord/properties/${propertyId}${qs}`, {
       method: 'DELETE',
       headers: buildHeaders()
     });
-    if (!res.ok) throw new Error('Failed to delete property');
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({}));
+      throw new Error(errorBody.error || 'Failed to delete property');
+    }
   },
 
   async submitKyc(landlordId: string, documentUrl: string): Promise<User> {
@@ -286,6 +293,29 @@ export const campusStayApi = {
       body: JSON.stringify({ adminId, approved })
     });
     return handleResponse<User>(res);
+  },
+
+  async getPendingProperties(): Promise<Property[]> {
+    const res = await fetch(`${API_BASE}/admin/properties/pending`, {
+      headers: buildHeaders()
+    });
+    return handleResponse<Property[]>(res);
+  },
+
+  async verifyProperty(propertyId: string, approved: boolean, notes?: string): Promise<Property> {
+    const res = await fetch(`${API_BASE}/admin/properties/${encodeURIComponent(propertyId)}/verify`, {
+      method: 'POST',
+      headers: buildHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ approved, notes })
+    });
+    return handleResponse<Property>(res);
+  },
+
+  async getAdminInquiries(): Promise<AccommodationBooking[]> {
+    const res = await fetch(`${API_BASE}/admin/inquiries`, {
+      headers: buildHeaders()
+    });
+    return handleResponse<AccommodationBooking[]>(res);
   },
 
   async getReports(): Promise<Report[]> {
@@ -323,15 +353,48 @@ export const campusStayApi = {
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }
-    const res = await fetch(`${API_BASE}/auth/me`, { headers });
+    const res = await fetch(`${API_BASE}/auth/me`, {
+      headers,
+      credentials: 'same-origin'
+    });
     return handleResponse<User>(res);
   },
 
-  async login(email: string): Promise<{ user: User; token: string }> {
+  async getSession(): Promise<{ user: User; token: string } | null> {
+    const res = await fetch(`${API_BASE}/auth/session`, {
+      credentials: 'same-origin'
+    });
+    if (!res.ok) {
+      return null;
+    }
+    const json = await res.json();
+    if (!json?.authenticated || !json?.data?.user || !json?.data?.token) {
+      return null;
+    }
+    return { user: json.data.user as User, token: String(json.data.token) };
+  },
+
+  async getAdminSetupStatus(): Promise<{ requiresClaim: boolean }> {
+    const res = await fetch(`${API_BASE}/auth/admin-setup-status`);
+    return handleResponse<{ requiresClaim: boolean }>(res);
+  },
+
+  async claimAdmin(email: string, password: string): Promise<{ user: User; token: string }> {
+    const res = await fetch(`${API_BASE}/auth/admin-claim`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ email, password })
+    });
+    return handleResponse<{ user: User; token: string }>(res);
+  },
+
+  async login(email: string, password: string): Promise<{ user: User; token: string }> {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email })
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ email, password })
     });
     return handleResponse<{ user: User; token: string }>(res);
   },
@@ -339,16 +402,27 @@ export const campusStayApi = {
   async register(data: {
     email: string;
     fullName: string;
+    password: string;
     role: string;
     phoneNumber?: string;
     university?: string;
   }): Promise<{ user: User; token: string }> {
     const res = await fetch(`${API_BASE}/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(data)
     });
     return handleResponse<{ user: User; token: string }>(res);
+  },
+
+  async logout(): Promise<{ success: boolean }> {
+    const res = await fetch(`${API_BASE}/auth/logout`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: buildHeaders()
+    });
+    return res.json().catch(() => ({ success: true }));
   },
 
   async getUsers(): Promise<User[]> {
@@ -356,6 +430,17 @@ export const campusStayApi = {
       headers: buildHeaders()
     });
     return handleResponse<User[]>(res);
+  },
+
+  async exportUserData(userId: string): Promise<Record<string, unknown>> {
+    const res = await fetch(`${API_BASE}/auth/compliance/export/${encodeURIComponent(userId)}`, {
+      headers: buildHeaders()
+    });
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({}));
+      throw new Error(errorBody.error || `Request failed with status ${res.status}`);
+    }
+    return res.json();
   },
 
   async deleteUserData(userId: string): Promise<{ success: boolean; message: string }> {

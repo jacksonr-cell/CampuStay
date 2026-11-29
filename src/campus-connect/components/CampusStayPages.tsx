@@ -38,7 +38,7 @@ export const AboutView: React.FC<PageActionProps> = ({
       <div className="bg-[#F4EFE6]/[0.014] backdrop-blur-md border border-[#F4EFE6]/[0.07] rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
         <div className="lg:col-span-5 relative aspect-[4/3] lg:aspect-auto bg-[#1A1C18]/20">
           <img
-            src="/assets/images/uni_strathmore_madaraka_1793557834954.jpg"
+            src="/images/uni_strathmore_madaraka_1793557834954.jpg"
             alt="Kenyan university campus buildings and walkway"
             loading="lazy"
             className="w-full h-full object-cover opacity-90"
@@ -278,7 +278,7 @@ export const FeaturesView: React.FC<PageActionProps> = ({
         <article className="bg-[#F4EFE6]/[0.014] backdrop-blur-md border border-[#F4EFE6]/[0.07] rounded-3xl overflow-hidden flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
           <div className="aspect-[16/9] w-full overflow-hidden bg-[#1A1C18]/25">
             <img
-              src="/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg"
+              src="/images/property_cozy_bedsitter_balcony_1793554950346.jpg"
               alt="Bright student bedsitter interior"
               loading="lazy"
               className="w-full h-full object-cover"
@@ -322,7 +322,7 @@ export const FeaturesView: React.FC<PageActionProps> = ({
         <article className="bg-[#F4EFE6]/[0.014] backdrop-blur-md border border-[#F4EFE6]/[0.07] rounded-3xl overflow-hidden flex flex-col justify-between shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
           <div className="aspect-[16/9] w-full overflow-hidden bg-[#1A1C18]/25">
             <img
-              src="/assets/images/property_modern_studio_apartment_1793554949043.jpg"
+              src="/images/property_modern_studio_apartment_1793554949043.jpg"
               alt="Modern student studio apartment property"
               loading="lazy"
               className="w-full h-full object-cover"
@@ -434,14 +434,6 @@ interface SentReceipt {
   submittedMessage: string;
 }
 
-interface NotificationLogItem {
-  id: string;
-  senderLabel: string;
-  topic: string;
-  recipientEmail: string;
-  timestamp: string;
-}
-
 export const ContactView: React.FC<{ onOpenCompliance?: () => void }> = ({
   onOpenCompliance
 }) => {
@@ -453,26 +445,21 @@ export const ContactView: React.FC<{ onOpenCompliance?: () => void }> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentReceipt, setSentReceipt] = useState<SentReceipt | null>(null);
-  const [notifications, setNotifications] = useState<NotificationLogItem[]>([]);
   const [recipientEmail, setRecipientEmail] = useState(DEFAULT_CONTACT_EMAIL);
   const [recipientPhone, setRecipientPhone] = useState(DEFAULT_CONTACT_PHONE);
 
-  const loadNotifications = async () => {
+  const loadDeskInfo = async () => {
     try {
-      const [rows, desk] = await Promise.all([
-        campusStayApi.getContactNotifications(),
-        campusStayApi.getContactDeskInfo().catch(() => null)
-      ]);
-      setNotifications(rows);
+      const desk = await campusStayApi.getContactDeskInfo();
       if (desk?.recipientEmail) setRecipientEmail(desk.recipientEmail);
       if (desk?.recipientPhone) setRecipientPhone(desk.recipientPhone);
     } catch {
-      // keep existing notifications if offline/unavailable
+      // keep default official desk contact info
     }
   };
 
   useEffect(() => {
-    loadNotifications();
+    void loadDeskInfo();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -506,7 +493,6 @@ export const ContactView: React.FC<{ onOpenCompliance?: () => void }> = ({
       setEmail('');
       setPhone('');
       setMessage('');
-      await loadNotifications();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not send enquiry right now. Please try again.');
     } finally {
@@ -752,35 +738,6 @@ export const ContactView: React.FC<{ onOpenCompliance?: () => void }> = ({
           )}
         </div>
       </div>
-
-      {notifications.length > 0 && (
-        <div className="bg-[#F4EFE6]/[0.012] backdrop-blur-md border border-[#F4EFE6]/[0.06] rounded-3xl p-5 sm:p-6 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-mono uppercase tracking-[0.16em] font-semibold text-[#C9894B]">
-              Recent Desk Queue Notifications ({notifications.length})
-            </span>
-            <span className="text-[11px] text-[#B8B1A5]">
-              Routed to {recipientEmail} &amp; {recipientPhone}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {notifications.slice(0, 3).map((item) => (
-              <div
-                key={item.id}
-                className="p-3.5 rounded-2xl bg-[#1A1C18]/25 border border-[#F4EFE6]/[0.05] text-xs space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#F4EFE6] truncate">{item.topic}</span>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
-                </div>
-                <p className="text-[11px] text-[#B8B1A5] truncate">
-                  From {item.senderLabel} · {new Date(item.timestamp).toLocaleString()}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </section>
   );
 };

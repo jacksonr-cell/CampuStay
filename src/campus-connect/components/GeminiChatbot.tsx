@@ -20,7 +20,7 @@ interface GeminiChatbotProps {
 }
 
 export const GeminiChatbot: React.FC<GeminiChatbotProps> = ({ isOpen, onClose }) => {
-  const { currentUser } = useAuth();
+  const { token } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-1',
@@ -65,12 +65,12 @@ export const GeminiChatbot: React.FC<GeminiChatbotProps> = ({ isOpen, onClose })
     setLoading(true);
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const response = await fetch('/api/v1/ai/chat', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer student-${currentUser.id}`
-        },
+        headers,
         body: JSON.stringify({
           messages: nextMessages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
           enableSearchGrounding,

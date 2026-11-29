@@ -1,71 +1,66 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import type { User, UserRole } from '../types.ts';
-import { campusStayApi, setAuthToken } from '../api/client.ts';
+import type { User } from '../types.ts';
+import { campusStayApi, getAuthToken, setAuthToken } from '../api/client.ts';
 import { auth, signInWithGooglePopup, signOutFirebase } from '../../lib/firebase.ts';
 
 interface AuthContextType {
-  currentUser: User;
-  token: string;
-  allUsers: User[];
+  currentUser: User | null;
+  token: string | null;
+  authLoading: boolean;
   isFirebaseAuthenticated: boolean;
-  setCurrentUser: (user: User) => void;
-  switchUserRole: (role: UserRole) => void;
-  switchUserById: (userId: string) => void;
+  setCurrentUser: (user: User | null) => void;
   signInWithGoogle: () => Promise<User>;
-  login: (email: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   register: (data: {
     email: string;
     fullName: string;
-    role: string;
+    password: string;
+    role: 'student' | 'landlord';
     phoneNumber?: string;
     university?: string;
-  }) => Promise<void>;
+  }) => Promise<User>;
+  claimAdmin: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
-  refreshUsers: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const DEFAULT_EVAL_USER: User = {
-  id: 'usr-student-1',
-  email: 'brian.omondi@students.strathmore.edu',
-  fullName: 'Brian Omondi',
-  phoneNumber: '+254 712 345 678',
-  role: 'student',
-  university: 'Strathmore University',
-  studentId: 'ST-104829',
-  courseOfStudy: 'BSc Informatics & Computer Science',
-  isVerified: true,
-  kycStatus: 'verified',
-  createdAt: '2026-01-15T08:00:00Z'
-};
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [allUsers, setAllUsers] = useState<User[]>([]);
-  const [currentUser, setCurrentUserState] = useState<User>(DEFAULT_EVAL_USER);
-  const [token, setToken] = useState<string>('');
+  const [currentUser, setCurrentUserState] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [isFirebaseAuthenticated, setIsFirebaseAuthenticated] = useState(false);
 
-  const fetchUsers = async (activeUserId?: string) => {
-    try {
-      const users = await campusStayApi.getUsers();
-      setAllUsers(users);
-      const targetId = activeUserId || currentUser.id;
-      const matched = users.find((u) => u.id === targetId);
-      if (matched) setCurrentUserState(matched);
-    } catch {
-      // ignore transient startup failure
-    }
-  };
-
   useEffect(() => {
-    fetchUsers();
+    let active = true;
+
+    const restoreSession = async () => {
+      try {
+        const session = await campusStayApi.getSession();
+        if (!active || !session) return;
+        setAuthToken(session.token);
+        setToken(session.token);
+        setCurrentUserState(session.user);
+        setIsFirebaseAuthenticated(false);
+      } catch {
+        // No active HttpOnly session cookie
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    };
+
+    void restoreSession();
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
         setIsFirebaseAuthenticated(false);
-        setAuthToken(null);
+        const currentTok = getAuthToken();
+        if (currentTok && !currentTok.startsWith('cs1.')) {
+          setAuthToken(null);
+          setToken(null);
+          setCurrentUserState(null);
+        }
         return;
       }
 
@@ -74,37 +69,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthToken(idToken);
         setToken(idToken);
         const me = await campusStayApi.getMe(idToken);
+        if (!active) return;
         setCurrentUserState(me);
         setIsFirebaseAuthenticated(true);
-        await fetchUsers(me.id);
       } catch {
+        if (!active) return;
         setIsFirebaseAuthenticated(false);
-        setAuthToken(null);
+        const currentTok = getAuthToken();
+        if (currentTok && !currentTok.startsWith('cs1.')) {
+          setAuthToken(null);
+          setToken(null);
+          setCurrentUserState(null);
+        }
+      } finally {
+        if (active) setAuthLoading(false);
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
-  const setCurrentUser = (user: User) => {
+  const setCurrentUser = (user: User | null) => {
     setCurrentUserState(user);
-    setAuthToken(null);
-    setIsFirebaseAuthenticated(false);
-    setToken(`eval_${user.id}`);
-  };
-
-  const switchUserRole = (role: UserRole) => {
-    const target = allUsers.find((u) => u.role === role);
-    if (target) {
-      setCurrentUser(target);
-    }
-  };
-
-  const switchUserById = (userId: string) => {
-    const target = allUsers.find((u) => u.id === userId);
-    if (target) {
-      setCurrentUser(target);
-    }
   };
 
   const signInWithGoogle = async (): Promise<User> => {
@@ -114,45 +103,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const me = await campusStayApi.getMe(idToken);
     setCurrentUserState(me);
     setIsFirebaseAuthenticated(true);
-    await fetchUsers(me.id);
     return me;
   };
 
-  const login = async (email: string) => {
-    const res = await campusStayApi.login(email);
-    setAuthToken(null);
+  const login = async (email: string, password: string): Promise<User> => {
+    const res = await campusStayApi.login(email, password);
+    setAuthToken(res.token);
     setIsFirebaseAuthenticated(false);
     setCurrentUserState(res.user);
     setToken(res.token);
-    await fetchUsers(res.user.id);
+    return res.user;
   };
 
   const register = async (data: {
     email: string;
     fullName: string;
-    role: string;
+    password: string;
+    role: 'student' | 'landlord';
     phoneNumber?: string;
     university?: string;
-  }) => {
+  }): Promise<User> => {
     const res = await campusStayApi.register(data);
-    setAuthToken(null);
+    setAuthToken(res.token);
     setIsFirebaseAuthenticated(false);
     setCurrentUserState(res.user);
     setToken(res.token);
-    await fetchUsers(res.user.id);
+    return res.user;
+  };
+
+  const claimAdmin = async (email: string, password: string): Promise<User> => {
+    const res = await campusStayApi.claimAdmin(email, password);
+    setAuthToken(res.token);
+    setIsFirebaseAuthenticated(false);
+    setCurrentUserState(res.user);
+    setToken(res.token);
+    return res.user;
   };
 
   const logout = async () => {
     try {
+      await campusStayApi.logout();
+    } catch {
+      // ignore network error on logout
+    }
+    try {
       await signOutFirebase();
     } catch {
-      // ignore signOut failure if already local
+      // ignore signOut failure if local session
     }
     setAuthToken(null);
     setIsFirebaseAuthenticated(false);
-    const student = allUsers.find((u) => u.role === 'student') || DEFAULT_EVAL_USER;
-    setCurrentUserState(student);
-    setToken('');
+    setCurrentUserState(null);
+    setToken(null);
   };
 
   return (
@@ -160,16 +162,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         currentUser,
         token,
-        allUsers,
+        authLoading,
         isFirebaseAuthenticated,
         setCurrentUser,
-        switchUserRole,
-        switchUserById,
         signInWithGoogle,
         login,
         register,
-        logout,
-        refreshUsers: () => fetchUsers()
+        claimAdmin,
+        logout
       }}
     >
       {children}

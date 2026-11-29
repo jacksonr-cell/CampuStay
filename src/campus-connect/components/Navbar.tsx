@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, LogIn, LogOut, Heart, Building2, ShieldCheck } from 'lucide-react';
+import { useAuth } from '../context/AuthContext.tsx';
 
 export type NavTab =
   | 'home'
@@ -14,12 +15,15 @@ export type NavTab =
 interface NavbarProps {
   currentTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
+  onOpenAccount?: (mode?: 'login' | 'register', role?: 'student' | 'landlord') => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
-  onSelectTab
+  onSelectTab,
+  onOpenAccount
 }) => {
+  const { currentUser, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -44,6 +48,14 @@ export const Navbar: React.FC<NavbarProps> = ({
     setMobileMenuOpen(false);
     const isOps = tab === 'landlord' || tab === 'admin';
     window.scrollTo({ top: 0, behavior: isOps ? 'auto' : 'smooth' });
+  };
+
+  const handleSignOut = async () => {
+    await logout();
+    setMobileMenuOpen(false);
+    if (currentTab === 'landlord' || currentTab === 'admin' || currentTab === 'saved') {
+      onSelectTab('home');
+    }
   };
 
   return (
@@ -100,22 +112,92 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </div>
 
-        {/* Zone 3: Mobile Menu Trigger (Hidden on landing page, accessible on other pages) */}
-        <div className="flex items-center justify-end gap-2.5">
-          {currentTab !== 'home' && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((o) => !o)}
-              className="pointer-events-auto lg:hidden p-2 rounded-full text-[#F4EFE6] bg-[#242722]/60 backdrop-blur-md hover:bg-[#2E322B] border border-[#F4EFE6]/14 cursor-pointer"
-              aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'}
-            >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-          )}
+        {/* Zone 3: Role-scoped Session Portal + Mobile Trigger */}
+        <div className="flex items-center justify-end gap-2">
+          <div className="hidden lg:flex items-center gap-1.5 pointer-events-auto">
+            {currentUser ? (
+              <>
+                {currentUser.role === 'student' && (
+                  <button
+                    type="button"
+                    onClick={() => handleNav('saved')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.08em] font-semibold transition-all cursor-pointer border backdrop-blur-md ${
+                      currentTab === 'saved'
+                        ? 'bg-[#F4EFE6] text-[#1A1C18] border-[#F4EFE6]/80'
+                        : 'bg-[#242722]/55 text-[#F4EFE6]/90 border-[#F4EFE6]/16 hover:border-[#F4EFE6]/45'
+                    }`}
+                  >
+                    <Heart className="w-3 h-3 text-[#C9894B]" />
+                    <span>My Stays</span>
+                  </button>
+                )}
+
+                {(currentUser.role === 'landlord' || currentUser.role === 'admin') && (
+                  <button
+                    type="button"
+                    onClick={() => handleNav('landlord')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.08em] font-semibold transition-all cursor-pointer border backdrop-blur-md ${
+                      currentTab === 'landlord'
+                        ? 'bg-[#F4EFE6] text-[#1A1C18] border-[#F4EFE6]/80'
+                        : 'bg-[#242722]/55 text-[#F4EFE6]/90 border-[#F4EFE6]/16 hover:border-[#F4EFE6]/45'
+                    }`}
+                  >
+                    <Building2 className="w-3 h-3 text-[#C9894B]" />
+                    <span>Landlord Hub</span>
+                  </button>
+                )}
+
+                {currentUser.role === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => handleNav('admin')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.08em] font-semibold transition-all cursor-pointer border backdrop-blur-md ${
+                      currentTab === 'admin'
+                        ? 'bg-[#C9894B] text-[#1A1C18] border-[#C9894B]'
+                        : 'bg-[#242722]/55 text-[#F4EFE6]/90 border-[#F4EFE6]/16 hover:border-[#C9894B]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3 h-3" />
+                    <span>Moderation</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  title={`Sign out (${currentUser.fullName})`}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.08em] font-semibold bg-[#242722]/55 text-[#B8B1A5] hover:text-[#F4EFE6] border border-[#F4EFE6]/14 hover:border-[#F4EFE6]/40 backdrop-blur-md cursor-pointer transition-colors"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              onOpenAccount && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAccount('login', 'student')}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] uppercase tracking-[0.1em] font-semibold bg-[#242722]/55 text-[#F4EFE6]/90 border border-[#F4EFE6]/18 hover:border-[#C9894B] hover:text-[#F4EFE6] backdrop-blur-md cursor-pointer transition-colors"
+                >
+                  <LogIn className="w-3 h-3 text-[#C9894B]" />
+                  <span>Sign In</span>
+                </button>
+              )
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((o) => !o)}
+            className="pointer-events-auto lg:hidden p-2 rounded-full text-[#F4EFE6] bg-[#242722]/60 backdrop-blur-md hover:bg-[#2E322B] border border-[#F4EFE6]/14 cursor-pointer"
+            aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'}
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
         </div>
       </div>
 
-      {currentTab !== 'home' && mobileMenuOpen && (
+      {mobileMenuOpen && (
         <div className="pointer-events-auto lg:hidden border-t border-[#F4EFE6]/12 bg-[#1A1C18]/95 backdrop-blur-xl px-5 py-3 space-y-1">
           {navLinks.map((link) => (
             <button
@@ -138,8 +220,61 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             Features
           </button>
+
+          {currentUser ? (
+            <>
+              {currentUser.role === 'student' && (
+                <button
+                  type="button"
+                  onClick={() => handleNav('saved')}
+                  className="block w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-[#C9894B] hover:text-[#F4EFE6] cursor-pointer"
+                >
+                  My Stays
+                </button>
+              )}
+              {(currentUser.role === 'landlord' || currentUser.role === 'admin') && (
+                <button
+                  type="button"
+                  onClick={() => handleNav('landlord')}
+                  className="block w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-[#C9894B] hover:text-[#F4EFE6] cursor-pointer"
+                >
+                  Landlord Hub
+                </button>
+              )}
+              {currentUser.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => handleNav('admin')}
+                  className="block w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-[#4ADE80] hover:text-[#F4EFE6] cursor-pointer"
+                >
+                  Moderation
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="block w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-rose-300 hover:bg-[#242722] cursor-pointer"
+              >
+                Sign Out ({currentUser.fullName})
+              </button>
+            </>
+          ) : (
+            onOpenAccount && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenAccount('login', 'student');
+                }}
+                className="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-[#C9894B] hover:text-[#F4EFE6] cursor-pointer"
+              >
+                Sign In / Register
+              </button>
+            )
+          )}
         </div>
       )}
     </header>
   );
 };
+

@@ -2,12 +2,16 @@ import { Router } from 'express';
 import { campusStayRepo } from '../../../db/repository.ts';
 import { ensureSeeded } from '../../../db/seed.ts';
 import { getAllUsers, verifyLandlordKyc } from '../../../db/users.ts';
-import { optionalAuth, type AuthenticatedRequest } from '../../../middleware/auth.ts';
+import {
+  requireAdmin,
+  requireAuth,
+  type AuthenticatedRequest
+} from '../../../middleware/auth.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
 
 export const adminRouter = Router();
 
-adminRouter.use(optionalAuth);
+adminRouter.use(requireAuth, requireAdmin);
 
 adminRouter.get('/stats', async (_req, res) => {
   try {
@@ -32,8 +36,8 @@ adminRouter.get('/landlords/pending', async (_req, res) => {
 adminRouter.post('/landlords/:id/verify', async (req: AuthenticatedRequest, res) => {
   try {
     await ensureSeeded();
-    const { adminId, approved } = req.body;
-    const actorUid = req.user?.id || adminId || 'usr-admin-1';
+    const { approved } = req.body || {};
+    const actorUid = req.user!.id;
     const user = await verifyLandlordKyc(actorUid, req.params.id, approved === true);
     if (!user) {
       return res.status(404).json({ success: false, error: 'Landlord not found' });
@@ -50,9 +54,51 @@ adminRouter.post('/landlords/:id/verify', async (req: AuthenticatedRequest, res)
       }.`
     });
 
-    res.json({ success: true, data: user, message: `Landlord KYC ${approved ? 'Approved' : 'Rejected'}` });
+    res.json({ success: true, data: user, message: `Landlord KYC ${approved === true ? 'Approved' : 'Rejected'}` });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message || 'Verification update failed' });
+  }
+});
+
+adminRouter.get('/properties/pending', async (_req, res) => {
+  try {
+    const pending = await campusStayRepo.getPendingProperties();
+    res.json({ success: true, count: pending.length, data: pending });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message || 'Failed to load pending properties' });
+  }
+});
+
+adminRouter.post('/properties/:id/verify', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { approved, notes } = req.body || {};
+    const actorUid = req.user!.id;
+    const updated = await campusStayRepo.verifyProperty(
+      actorUid,
+      req.params.id,
+      approved === true,
+      notes ? String(notes).trim() : undefined
+    );
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Property not found' });
+    }
+
+    res.json({
+      success: true,
+      data: updated,
+      message: `Listing ${approved === true ? 'approved and published' : 'rejected from public catalog'}`
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message || 'Failed to verify property listing' });
+  }
+});
+
+adminRouter.get('/inquiries', async (_req, res) => {
+  try {
+    const list = await campusStayRepo.getAllInquiries();
+    res.json({ success: true, count: list.length, data: list });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message || 'Failed to load inquiries' });
   }
 });
 
@@ -67,9 +113,12 @@ adminRouter.get('/reports', async (_req, res) => {
 
 adminRouter.patch('/reports/:id', async (req: AuthenticatedRequest, res) => {
   try {
-    const { adminId, status, notes } = req.body;
-    const actorUid = req.user?.id || adminId || 'usr-admin-1';
-    const rep = await campusStayRepo.actionReport(actorUid, req.params.id, status, notes || '');
+    const { status, notes } = req.body || {};
+    if (!status || !['actioned', 'dismissed'].includes(status)) {
+      return res.status(400).json({ success: false, error: "status must be 'actioned' or 'dismissed'" });
+    }
+    const actorUid = req.user!.id;
+    const rep = await campusStayRepo.actionReport(actorUid, req.params.id, status, String(notes || ''));
     if (!rep) {
       return res.status(404).json({ success: false, error: 'Report not found' });
     }
@@ -87,3 +136,4 @@ adminRouter.get('/audit-logs', async (_req, res) => {
     res.status(500).json({ success: false, error: err.message || 'Failed to load audit logs' });
   }
 });
+

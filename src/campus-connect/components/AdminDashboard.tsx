@@ -8,17 +8,22 @@ import {
   ExternalLink,
   Activity,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  Building2,
+  ClipboardList
 } from 'lucide-react';
-import type { Report, User, AuditLog } from '../types.ts';
+import type { Report, User, AuditLog, Property, AccommodationBooking } from '../types.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { campusStayApi } from '../api/client.ts';
+import { isSafeHttpOrAssetUrl } from '../utils/assetUrl.ts';
 
 export const AdminDashboard: React.FC = () => {
   const { currentUser } = useAuth();
   const [stats, setStats] = useState<any>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [pendingLandlords, setPendingLandlords] = useState<User[]>([]);
+  const [pendingProperties, setPendingProperties] = useState<Property[]>([]);
+  const [adminInquiries, setAdminInquiries] = useState<AccommodationBooking[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [contactNotifications, setContactNotifications] = useState<
     Array<{ id: string; senderLabel: string; topic: string; recipientEmail: string; timestamp: string }>
@@ -39,18 +44,23 @@ export const AdminDashboard: React.FC = () => {
   }, [selectedReport]);
 
   const fetchAdminData = async () => {
+    if (!currentUser || currentUser.role !== 'admin') return;
     setLoading(true);
     try {
-      const [st, reps, lls, logs, contactMsgs] = await Promise.all([
+      const [st, reps, lls, pendingProps, inqs, logs, contactMsgs] = await Promise.all([
         campusStayApi.getAdminStats(),
         campusStayApi.getReports(),
         campusStayApi.getPendingKycLandlords(),
+        campusStayApi.getPendingProperties(),
+        campusStayApi.getAdminInquiries(),
         campusStayApi.getAuditLogs(),
         campusStayApi.getContactNotifications().catch(() => [])
       ]);
       setStats(st);
       setReports(reps);
       setPendingLandlords(lls);
+      setPendingProperties(pendingProps);
+      setAdminInquiries(inqs);
       setAuditLogs(logs);
       setContactNotifications(contactMsgs);
     } catch {
@@ -61,8 +71,12 @@ export const AdminDashboard: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchAdminData();
-  }, []);
+    void fetchAdminData();
+  }, [currentUser?.id]);
+
+  if (!currentUser || currentUser.role !== 'admin') {
+    return null;
+  }
 
   const handleVerifyLandlord = async (landlordId: string, approved: boolean) => {
     setActionError('');
@@ -71,6 +85,16 @@ export const AdminDashboard: React.FC = () => {
       await fetchAdminData();
     } catch (err: any) {
       setActionError(err.message || 'Verification update failed');
+    }
+  };
+
+  const handleVerifyProperty = async (propertyId: string, approved: boolean) => {
+    setActionError('');
+    try {
+      await campusStayApi.verifyProperty(propertyId, approved);
+      await fetchAdminData();
+    } catch (err: any) {
+      setActionError(err.message || 'Listing verification update failed');
     }
   };
 
@@ -204,15 +228,21 @@ export const AdminDashboard: React.FC = () => {
                       <span className="truncate text-[#B8B1A5] font-mono text-[11px]">
                         Attached: {landlord.kycDocumentUrl.split('/').pop()}
                       </span>
-                      <a
-                        href={landlord.kycDocumentUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[#C9894B] hover:underline flex items-center gap-1 font-semibold text-[11px] shrink-0"
-                      >
-                        <span>Inspect Proof</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                      {isSafeHttpOrAssetUrl(landlord.kycDocumentUrl) ? (
+                        <a
+                          href={landlord.kycDocumentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#C9894B] hover:underline flex items-center gap-1 font-semibold text-[11px] shrink-0"
+                        >
+                          <span>Inspect Proof</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] font-mono text-rose-300 shrink-0">
+                          Invalid Proof URL
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -317,6 +347,96 @@ export const AdminDashboard: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Pending Property Verification Queue */}
+      <div className="space-y-4 pt-6 border-t border-[#F4EFE6]/12">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-[#F4EFE6] flex items-center gap-2 tabular-nums">
+            <Building2 className="w-5 h-5 text-[#C9894B]" />
+            <span>Pending Property Listings Review ({pendingProperties.length})</span>
+          </h2>
+        </div>
+
+        {pendingProperties.length === 0 ? (
+          <p className="text-xs text-[#B8B1A5] italic">
+            All submitted property listings have been reviewed.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingProperties.map((prop) => (
+              <div
+                key={prop.id}
+                className="p-4 rounded-xl bg-[#242722] border border-[#F4EFE6]/12 space-y-2.5 text-xs"
+              >
+                <div className="flex justify-between items-start gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-[#F4EFE6] truncate">{prop.title}</p>
+                    <p className="text-[#B8B1A5] truncate">
+                      {prop.landlordName} · {prop.neighborhood}, {prop.city}
+                    </p>
+                    <p className="font-mono text-[#C9894B] mt-0.5 tabular-nums">
+                      KES {prop.pricePerMonth.toLocaleString()} / mo · {prop.nearestUniversityName}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300 shrink-0">
+                    Unverified
+                  </span>
+                </div>
+                <p className="text-[#B8B1A5] line-clamp-2">{prop.description}</p>
+                <div className="flex justify-end gap-2 pt-2 border-t border-[#F4EFE6]/10">
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyProperty(prop.id, false)}
+                    className="px-3 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300 hover:bg-rose-500/20 rounded-lg font-semibold cursor-pointer"
+                  >
+                    Reject Listing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyProperty(prop.id, true)}
+                    className="px-3.5 py-1.5 bg-[#F4EFE6] hover:bg-[#4ADE80] text-[#1A1C18] rounded-lg font-bold cursor-pointer"
+                  >
+                    Approve &amp; Publish
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Student Applications & Viewing Inquiries Oversight */}
+      <div className="space-y-4 pt-6 border-t border-[#F4EFE6]/12">
+        <h2 className="text-base font-bold text-[#F4EFE6] flex items-center gap-2 tabular-nums">
+          <ClipboardList className="w-5 h-5 text-[#4ADE80]" />
+          <span>Recent Student Viewing Inquiries ({adminInquiries.length})</span>
+        </h2>
+        {adminInquiries.length === 0 ? (
+          <p className="text-xs text-[#B8B1A5] italic">No student viewing inquiries logged yet.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {adminInquiries.slice(0, 6).map((inq) => (
+              <div
+                key={inq.id}
+                className="p-3.5 rounded-xl bg-[#242722] border border-[#F4EFE6]/12 text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#F4EFE6] truncate">{inq.propertyTitle}</span>
+                  <span className="font-mono text-[10px] uppercase text-[#C9894B] shrink-0">
+                    {inq.status}
+                  </span>
+                </div>
+                <p className="text-[#B8B1A5] truncate">
+                  {inq.studentName} ({inq.studentEmail})
+                </p>
+                <p className="text-[11px] font-mono text-[#B8B1A5] tabular-nums">
+                  {new Date(inq.createdAt).toLocaleDateString('en-KE')}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Platform Audit Log Stream */}

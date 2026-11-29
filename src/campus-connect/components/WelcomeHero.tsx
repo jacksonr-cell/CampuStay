@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { PropertyType, University } from '../types.ts';
 import type { ExploreViewMode } from './ExploreScrollGallery.tsx';
@@ -7,8 +7,6 @@ interface WelcomeHeroProps {
   universities: University[];
   onBrowseExplore: (mode?: ExploreViewMode, propertyType?: PropertyType | 'all') => void;
 }
-
-const HERO_IMAGE = '/assets/images/hero_campusstay_savanna_pavilion_1795796638662.jpg';
 
 const RESIDENCE_SHOWCASE: {
   id: PropertyType;
@@ -24,7 +22,7 @@ const RESIDENCE_SHOWCASE: {
     description:
       'Budget-friendly shared rooms steps from university gates with study desks, utilities included, and caretaker presence.',
     cta: 'View Hostels',
-    image: '/assets/images/property_hostel_shared_room_1793554949001.jpg',
+    image: '/images/property_hostel_shared_room_1793554949001.jpg',
     alt: 'Furnished shared student hostel wing with warm timber study desks'
   },
   {
@@ -33,7 +31,7 @@ const RESIDENCE_SHOWCASE: {
     description:
       'Self-contained en-suite bedsitters with private balconies, reliable water and Wi-Fi, and clear monthly KES rent.',
     cta: 'View Bedsitters',
-    image: '/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
+    image: '/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
     alt: 'Bright student bedsitter with balcony overlooking greenery'
   },
   {
@@ -42,7 +40,7 @@ const RESIDENCE_SHOWCASE: {
     description:
       'Quiet architectural studios built for senior undergraduates and postgraduates seeking calm study space near campus.',
     cta: 'View Studios',
-    image: '/assets/images/property_modern_studio_apartment_1793554949043.jpg',
+    image: '/images/property_modern_studio_apartment_1793554949043.jpg',
     alt: 'Modern architectural student studio apartment interior'
   }
 ];
@@ -51,22 +49,91 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
   universities,
   onBrowseExplore
 }) => {
-  const buildingClipId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const heroBgRef = useRef<HTMLImageElement | null>(null);
+  const heroFgRef = useRef<HTMLImageElement | null>(null);
+  const campusTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const stayTitleRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const revealNodes = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'));
+
+    if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') {
+      revealNodes.forEach((node) => node.classList.add('is-visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+    );
+
+    revealNodes.forEach((node) => observer.observe(node));
+
+    let rafId = 0;
+    const updateParallax = () => {
+      rafId = 0;
+      const y = window.scrollY || 0;
+      const capped = Math.min(y, window.innerHeight * 1.1);
+      const bgTransform = `translate3d(0, ${(capped * 0.14).toFixed(1)}px, 0) scale(1.04)`;
+      if (heroBgRef.current) {
+        heroBgRef.current.style.transform = bgTransform;
+      }
+      if (heroFgRef.current) {
+        heroFgRef.current.style.transform = bgTransform;
+      }
+      const titleTransform = `translate3d(0, ${(capped * 0.08).toFixed(1)}px, 0)`;
+      if (campusTitleRef.current) {
+        campusTitleRef.current.style.transform = titleTransform;
+      }
+      if (stayTitleRef.current) {
+        stayTitleRef.current.style.transform = titleTransform;
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateParallax);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   return (
-    <div className="relative bg-transparent text-[#F4EFE6] overflow-hidden">
+    <div ref={rootRef} className="relative bg-transparent text-[#F4EFE6] overflow-hidden">
       {/* ══════════════════════════════════════════════════════════════════════
-          1. ARCHITECTURAL FULL-BLEED HERO ("CAMPUS stay") — Layout & Photo Preserved
+          1. ARCHITECTURAL FULL-BLEED HERO ("CAMPUS stay") — Consistent Across Phone, Tablet & Laptop
       ══════════════════════════════════════════════════════════════════════ */}
       <section
         aria-label="CampusStay Architectural Hero"
-        className="relative z-10 min-h-screen flex flex-col justify-between overflow-hidden pt-16"
+        className="relative z-10 min-h-[100svh] flex flex-col justify-between overflow-hidden pt-16"
       >
         <img
-          src={HERO_IMAGE}
+          ref={heroBgRef}
+          src="/images/hero_campusstay_savanna_pavilion_1795796638662.jpg"
           alt="Modern Kenyan cantilevered student residence pavilion at dusk"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center select-none"
+          className="absolute inset-0 w-full h-full object-cover object-[66%_center] md:object-[60%_center] lg:object-center select-none will-change-transform scale-[1.04]"
         />
 
         {/* Top Sky Contrast Gradient (behind CAMPUS text) */}
@@ -74,41 +141,39 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
           className="absolute inset-0 pointer-events-none z-[1]"
           style={{
             background:
-              'linear-gradient(180deg, rgba(26,28,24,0.42) 0%, rgba(26,28,24,0.08) 44%, rgba(26,28,24,0) 60%)'
+              'linear-gradient(180deg, rgba(26,28,24,0.44) 0%, rgba(26,28,24,0.08) 44%, rgba(26,28,24,0) 60%)'
           }}
         />
 
         {/* Foreground Building Silhouette Cutout (overlays lower "US" of CAMPUS, stays behind "stay") */}
-        <svg
-          viewBox="0 0 1376 768"
-          preserveAspectRatio="xMidYMid slice"
+        <img
+          ref={heroFgRef}
+          src="/images/hero_campusstay_savanna_building_fg.png"
+          alt=""
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none z-[15]"
-        >
-          <defs>
-            <clipPath id={buildingClipId}>
-              <path d="M583 510L583 518L596 521L596 548L615 553L615 564L674 568L711 595L805 607L858 581L1137 631L1286 614L1286 349L1335 335L1335 323L1286 315L1286 289L1133 275L1133 298L1049 296L668 403L668 411L687 411L687 425L659 429L646 441L591 448Z" />
-            </clipPath>
-          </defs>
-          <image href={HERO_IMAGE} width="1376" height="768" clipPath={`url(#${buildingClipId})`} />
-        </svg>
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-[66%_center] md:object-[60%_center] lg:object-center select-none pointer-events-none will-change-transform z-[15] scale-[1.04]"
+        />
 
         {/* Smooth Bottom Editorial Blend Over Lower Savanna Slope */}
         <div
           className="absolute inset-0 pointer-events-none z-[16]"
           style={{
             background:
-              'linear-gradient(180deg, rgba(26,28,24,0) 56%, rgba(26,28,24,0.68) 84%, rgba(26,28,24,0.98) 100%)'
+              'linear-gradient(180deg, rgba(26,28,24,0) 54%, rgba(26,28,24,0.72) 84%, rgba(26,28,24,0.98) 100%)'
           }}
         />
 
-        {/* Upper Metadata Strip + Monumental Architectural Title (no stacking context on wrappers so z-10 CAMPUS & z-20 stay split across building) */}
-        <div className="relative max-w-[1440px] w-full mx-auto px-5 sm:px-10 pt-6 sm:pt-8">
-          <div className="relative z-20 grid grid-cols-2 sm:grid-cols-12 gap-4 items-start text-xs text-[#F4EFE6]/80">
+        {/* Upper Metadata Strip + Monumental Architectural Title (z-10 CAMPUS & z-20 stay split cleanly across pavilion roof) */}
+        <div className="relative flex-1 flex flex-col max-w-[1440px] w-full mx-auto px-5 sm:px-10 pt-5 sm:pt-8">
+          <div className="relative z-20 grid grid-cols-2 sm:grid-cols-12 gap-3 sm:gap-4 items-start text-xs text-[#F4EFE6]/85">
             <div className="sm:col-span-4">
-              <p className="font-medium tracking-wide text-[#F4EFE6]/90">CampusStay Kenya</p>
+              <p className="font-medium tracking-wide text-[#F4EFE6]/95">CampusStay Kenya</p>
               <p className="text-[11px] text-[#B8B1A5] mt-0.5 tabular-nums">
                 47 Counties · {universities.length || 58} Universities
+              </p>
+              <p className="sm:hidden text-[11px] font-mono text-[#C9894B] mt-1 tabular-nums">
+                2026 · Housing with confidence
               </p>
             </div>
 
@@ -117,20 +182,26 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
               <p className="text-[#F4EFE6]/85 mt-0.5">Housing with confidence</p>
             </div>
 
-            <div className="sm:col-span-4 flex flex-col sm:items-end text-left sm:text-right space-y-0.5 text-[11px] sm:text-xs text-[#F4EFE6]/90">
+            <div className="sm:col-span-4 flex flex-col items-end text-right space-y-0.5 text-[11px] sm:text-xs text-[#F4EFE6]/90">
               <span>— KYC-Verified Landlords</span>
               <span>— Walkable Campus Gates</span>
               <span>— Zero Broker Fees</span>
             </div>
           </div>
 
-          {/* Monumental Architectural Title: CAMPUS (z-10 behind building on "US") + italic stay (z-20 in front) */}
-          <div className="relative mt-10 sm:mt-12 lg:mt-[clamp(1.5rem,4.5vh,3.25rem)] select-none">
-            <h1 className="relative z-10 font-sans font-extrabold uppercase tracking-[-0.04em] leading-[0.82] text-[#F4EFE6] text-[clamp(4.15rem,18.8vw,17.25rem)] text-center sm:text-left">
+          {/* Monumental Architectural Title positioned at roofline height across Phone, Tablet, and Laptop */}
+          <div className="relative flex-1 flex flex-col justify-center pb-[16svh] sm:pb-[17svh] lg:justify-start lg:pb-0 lg:mt-[clamp(1.5rem,4.5vh,3.25rem)] select-none">
+            <h1
+              ref={campusTitleRef}
+              className="relative z-10 font-sans font-extrabold uppercase tracking-[-0.04em] leading-[0.82] text-[#F4EFE6] text-[clamp(4.35rem,20.5vw,17.25rem)] text-left will-change-transform"
+            >
               CAMPUS
             </h1>
-            <div className="relative z-20 flex justify-end pr-2 sm:pr-6 -mt-3 sm:-mt-8 lg:-mt-12">
-              <span className="font-display italic font-medium text-[#F4EFE6] text-[clamp(2.75rem,8.5vw,6.75rem)] leading-[0.88] drop-shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
+            <div
+              ref={stayTitleRef}
+              className="relative z-20 flex justify-end pr-2 sm:pr-6 -mt-2 sm:-mt-6 lg:-mt-12 will-change-transform"
+            >
+              <span className="font-display italic font-medium text-[#F4EFE6] text-[clamp(2.85rem,9.2vw,6.75rem)] leading-[0.88] drop-shadow-[0_12px_28px_rgba(0,0,0,0.72)]">
                 stay
               </span>
             </div>
@@ -138,8 +209,8 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
         </div>
 
         {/* Bottom Bar: Single "Explore Housing" CTA (Left) + Editorial Copy (Right) */}
-        <div className="relative z-20 max-w-[1440px] w-full mx-auto px-5 sm:px-10 pb-8 sm:pb-12">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pt-4">
+        <div className="relative z-20 max-w-[1440px] w-full mx-auto px-5 sm:px-10 pb-7 sm:pb-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 pt-2">
             <div className="flex items-center">
               <button
                 type="button"
@@ -165,10 +236,10 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
       ══════════════════════════════════════════════════════════════════════ */}
       <section
         aria-label="CampusStay Residence Options"
-        className="relative z-10 py-16 sm:py-24 px-5 sm:px-10"
+        className="relative z-10 py-14 sm:py-24 px-5 sm:px-10"
       >
-        <div className="max-w-6xl mx-auto space-y-12">
-          <div className="max-w-3xl mx-auto text-center space-y-4">
+        <div className="max-w-6xl mx-auto space-y-10 sm:space-y-12">
+          <div data-reveal className="reveal-section max-w-3xl mx-auto text-center space-y-3 sm:space-y-4">
             <h2 className="font-display font-medium text-3xl sm:text-5xl text-[#F4EFE6] tracking-tight text-balance">
               Spaces Designed for Student Life
             </h2>
@@ -177,22 +248,25 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
-            {RESIDENCE_SHOWCASE.map((item) => (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-7">
+            {RESIDENCE_SHOWCASE.map((item, idx) => (
               <article
                 key={item.id}
-                className="group rounded-3xl bg-[#F4EFE6]/[0.015] hover:bg-[#F4EFE6]/[0.04] backdrop-blur-sm p-3 sm:p-4 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1"
+                data-reveal
+                className={`reveal-section ${
+                  idx === 1 ? 'reveal-delay-1' : idx === 2 ? 'reveal-delay-2' : ''
+                } group rounded-3xl bg-[#F4EFE6]/[0.015] hover:bg-[#F4EFE6]/[0.04] backdrop-blur-sm p-3 sm:p-4 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1`}
               >
-                <div className="space-y-4">
-                  <div className="aspect-[16/10] w-full rounded-2xl overflow-hidden bg-[#1A1C18]/30 shadow-[0_18px_42px_rgba(0,0,0,0.28)]">
+                <div className="space-y-3.5 sm:space-y-4">
+                  <div className="aspect-[16/9] sm:aspect-[16/10] max-h-[210px] sm:max-h-none w-full rounded-2xl overflow-hidden bg-[#1A1C18]/30 shadow-[0_18px_42px_rgba(0,0,0,0.28)]">
                     <img
                       src={item.image}
                       alt={item.alt}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                     />
                   </div>
-                  <div className="px-1 space-y-2">
+                  <div className="px-1 space-y-1.5 sm:space-y-2">
                     <h3 className="font-display font-medium text-xl text-[#F4EFE6]">
                       {item.title}
                     </h3>
@@ -202,7 +276,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-5 px-1">
+                <div className="pt-4 sm:pt-5 px-1">
                   <button
                     type="button"
                     onClick={() => onBrowseExplore('scenes', item.id)}
@@ -222,11 +296,11 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
       ══════════════════════════════════════════════════════════════════════ */}
       <section
         aria-label="Verified Direct Landlord Service"
-        className="relative z-10 py-20 sm:py-28 px-5 sm:px-10 overflow-hidden"
+        className="relative z-10 py-14 sm:py-28 px-5 sm:px-10 overflow-hidden"
       >
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
           <img
-            src="/assets/images/hero_campusstay_twilight_residence_1795759694662.jpg"
+            src="/images/hero_campusstay_twilight_residence_1795759694662.jpg"
             alt=""
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center opacity-30 blur-[1px]"
@@ -240,19 +314,19 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
           />
         </div>
 
-        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-6 grid grid-cols-2 gap-4 sm:gap-5">
-            <div className="aspect-[3/4] rounded-3xl overflow-hidden shadow-[0_22px_54px_rgba(0,0,0,0.45)] bg-[#242722]">
+        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-center">
+          <div data-reveal className="reveal-section lg:col-span-6 grid grid-cols-2 gap-3.5 sm:gap-5">
+            <div className="aspect-[4/4.3] sm:aspect-[3/4] rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_22px_54px_rgba(0,0,0,0.45)] bg-[#242722]">
               <img
-                src="/assets/images/cube_study_bedroom_1792678996793.jpg"
+                src="/images/cube_study_bedroom_1792678996793.jpg"
                 alt="Calm study bedroom inside a verified CampusStay student residence"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
             </div>
-            <div className="aspect-[3/4] rounded-3xl overflow-hidden shadow-[0_22px_54px_rgba(0,0,0,0.45)] bg-[#242722] mt-6 sm:mt-10">
+            <div className="aspect-[4/4.3] sm:aspect-[3/4] rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_22px_54px_rgba(0,0,0,0.45)] bg-[#242722] mt-4 sm:mt-10">
               <img
-                src="/assets/images/prop_egerton_garden_apartment_1795759696487.jpg"
+                src="/images/prop_egerton_garden_apartment_1795759696487.jpg"
                 alt="Green courtyard apartment residence near university campus"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
@@ -260,7 +334,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-6 space-y-5">
+          <div data-reveal className="reveal-section reveal-delay-1 lg:col-span-6 space-y-4 sm:space-y-5">
             <h2 className="font-display font-medium text-3xl sm:text-5xl text-[#F4EFE6] tracking-tight text-balance">
               Direct, Verified Landlords
             </h2>
@@ -289,11 +363,11 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
       ══════════════════════════════════════════════════════════════════════ */}
       <section
         aria-label="Campus Proximity and County Coverage"
-        className="relative z-10 py-20 sm:py-28 px-5 sm:px-10 overflow-hidden"
+        className="relative z-10 py-14 sm:py-28 px-5 sm:px-10 overflow-hidden"
       >
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
           <img
-            src="/assets/images/uni_strathmore_madaraka_1793557834954.jpg"
+            src="/images/uni_strathmore_madaraka_1793557834954.jpg"
             alt=""
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center opacity-20 blur-[2px]"
@@ -307,8 +381,8 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
           />
         </div>
 
-        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-6 space-y-5 order-2 lg:order-1">
+        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-center">
+          <div data-reveal className="reveal-section reveal-delay-1 lg:col-span-6 space-y-4 sm:space-y-5 order-2 lg:order-1">
             <h2 className="font-display font-medium text-3xl sm:text-5xl text-[#F4EFE6] tracking-tight text-balance">
               47 Counties, Steps From Your Gate
             </h2>
@@ -333,10 +407,10 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-6 order-1 lg:order-2">
-            <div className="aspect-[16/10] w-full rounded-3xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.45)] bg-[#242722]">
+          <div data-reveal className="reveal-section lg:col-span-6 order-1 lg:order-2">
+            <div className="aspect-[16/9] sm:aspect-[16/10] max-h-[220px] sm:max-h-none w-full rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.45)] bg-[#242722]">
               <img
-                src="/assets/images/prop_kabarak_one_bedroom_1795759694647.jpg"
+                src="/images/prop_kabarak_one_bedroom_1795759694647.jpg"
                 alt="Modern student apartment residence framed by campus trees"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"

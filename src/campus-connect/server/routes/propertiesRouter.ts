@@ -1,20 +1,27 @@
 import { Router, type Response } from 'express';
 import { campusStayRepo } from '../../../db/repository.ts';
 import { ensureSeeded } from '../../../db/seed.ts';
-import { getAllUsers, getUserByUid } from '../../../db/users.ts';
-import { optionalAuth, type AuthenticatedRequest } from '../../../middleware/auth.ts';
+import {
+  optionalAuth,
+  requireAuth,
+  type AuthenticatedRequest
+} from '../../../middleware/auth.ts';
+import type { User } from '../../types.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
 
 export const propertiesRouter = Router();
 
-async function resolveStudent(req: AuthenticatedRequest, fallbackId?: string) {
-  await ensureSeeded();
-  if (req.user) return req.user;
-  const targetId = fallbackId || 'usr-student-1';
-  const matched = await getUserByUid(targetId);
-  if (matched) return matched;
-  const users = await getAllUsers();
-  return users[0];
+function buildGuestStudent(name?: string, email?: string, phone?: string): User {
+  return {
+    id: 'guest-visitor',
+    email: email || 'visitor@campusstay.co.ke',
+    fullName: name || 'CampusStay Visitor',
+    phoneNumber: phone,
+    role: 'student',
+    isVerified: false,
+    kycStatus: 'unverified',
+    createdAt: new Date().toISOString()
+  };
 }
 
 async function listPropertiesHandler(req: AuthenticatedRequest, res: Response) {
@@ -73,8 +80,7 @@ async function listPropertiesHandler(req: AuthenticatedRequest, res: Response) {
 
 async function getSavedHandler(req: AuthenticatedRequest, res: Response) {
   try {
-    const studentId = req.user?.id || String(req.query.studentId || 'usr-student-1');
-    const properties = await campusStayRepo.getSavedProperties(studentId);
+    const properties = await campusStayRepo.getSavedProperties(req.user!.id);
     res.json({ success: true, count: properties.length, data: properties });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message || 'Failed to load saved stays' });
@@ -87,6 +93,13 @@ async function getPropertyHandler(req: AuthenticatedRequest, res: Response) {
     if (!property) {
       return res.status(404).json({ success: false, error: 'Property not found' });
     }
+    if (
+      !property.isVerified &&
+      req.user?.role !== 'admin' &&
+      req.user?.id !== property.landlordId
+    ) {
+      return res.status(404).json({ success: false, error: 'Property not found' });
+    }
     res.json({ success: true, data: property });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message || 'Failed to load property details' });
@@ -95,8 +108,7 @@ async function getPropertyHandler(req: AuthenticatedRequest, res: Response) {
 
 async function savePropertyHandler(req: AuthenticatedRequest, res: Response) {
   try {
-    const studentId = req.user?.id || req.body?.studentId || String(req.query.studentId || 'usr-student-1');
-    const isSaved = await campusStayRepo.toggleSaveProperty(studentId, req.params.id);
+    const isSaved = await campusStayRepo.toggleSaveProperty(req.user!.id, req.params.id);
     res.json({
       success: true,
       isSaved,
@@ -109,8 +121,7 @@ async function savePropertyHandler(req: AuthenticatedRequest, res: Response) {
 
 async function unsavePropertyHandler(req: AuthenticatedRequest, res: Response) {
   try {
-    const studentId = req.user?.id || req.body?.studentId || String(req.query.studentId || 'usr-student-1');
-    await campusStayRepo.unsaveProperty(studentId, req.params.id);
+    await campusStayRepo.unsaveProperty(req.user!.id, req.params.id);
     res.json({ success: true, isSaved: false, message: 'Property removed from saved' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message || 'Failed to remove saved property' });
@@ -119,17 +130,31 @@ async function unsavePropertyHandler(req: AuthenticatedRequest, res: Response) {
 
 async function inquirePropertyHandler(req: AuthenticatedRequest, res: Response) {
   try {
-    const { studentId, message, moveInDate, studentName, studentEmail, studentPhone } = req.body;
+    await ensureSeeded();
+    const { message, moveInDate, studentName, studentEmail, studentPhone } = req.body || {};
     if (!message || !String(message).trim()) {
       return res.status(400).json({ success: false, error: 'Inquiry message is required' });
     }
-    const student = await resolveStudent(req, studentId);
+
+    let student = req.user;
+    if (!student) {
+      const cleanName = String(studentName || '').trim();
+      const cleanEmail = String(studentEmail || '').trim();
+      if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Full name and a valid email address are required.'
+        });
+      }
+      student = buildGuestStudent(cleanName, cleanEmail, studentPhone ? String(studentPhone).trim() : undefined);
+    }
+
     const booking = await campusStayRepo.createInquiry(student, req.params.id, {
-      message: String(message),
-      moveInDate,
-      studentName,
-      studentEmail,
-      studentPhone
+      message: String(message).trim(),
+      moveInDate: moveInDate ? String(moveInDate) : undefined,
+      studentName: studentName ? String(studentName).trim() : undefined,
+      studentEmail: studentEmail ? String(studentEmail).trim() : undefined,
+      studentPhone: studentPhone ? String(studentPhone).trim() : undefined
     });
 
     void notifyDeskInBackground({
@@ -150,17 +175,24 @@ async function inquirePropertyHandler(req: AuthenticatedRequest, res: Response) 
 
 async function addReviewHandler(req: AuthenticatedRequest, res: Response) {
   try {
-    const student = await resolveStudent(req, req.body.studentId);
-    const { rating, comment, reviewerName, cleanliness, security, landlord } = req.body;
+    await ensureSeeded();
+    const { rating, comment, reviewerName, cleanliness, security, landlord } = req.body || {};
 
-    if (!rating || !comment) {
+    if (!rating || !comment || !String(comment).trim()) {
       return res.status(400).json({ success: false, error: 'Rating and review comment are required' });
     }
 
+    const student =
+      req.user ||
+      buildGuestStudent(
+        reviewerName ? String(reviewerName).trim() : 'Student Resident',
+        'resident-review@campusstay.co.ke'
+      );
+
     const review = await campusStayRepo.addReview(student, req.params.id, {
       rating: Number(rating),
-      comment: String(comment),
-      reviewerName: reviewerName ? String(reviewerName) : undefined,
+      comment: String(comment).trim(),
+      reviewerName: reviewerName ? String(reviewerName).trim() : undefined,
       cleanliness: cleanliness ? Number(cleanliness) : undefined,
       security: security ? Number(security) : undefined,
       landlord: landlord ? Number(landlord) : undefined
@@ -168,14 +200,16 @@ async function addReviewHandler(req: AuthenticatedRequest, res: Response) {
 
     res.status(201).json({ success: true, data: review, message: 'Review submitted successfully' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message || 'Failed to publish review' });
+    const status = err.message === 'Property not found' ? 404 : 500;
+    res.status(status).json({ success: false, error: err.message || 'Failed to publish review' });
   }
 }
 
 async function reportPropertyHandler(req: AuthenticatedRequest, res: Response) {
   try {
-    const reporter = await resolveStudent(req, req.body.reporterId);
-    const { reason, description } = req.body;
+    await ensureSeeded();
+    const reporter = req.user || buildGuestStudent('CampusStay Visitor', 'anonymous-report@campusstay.co.ke');
+    const { reason, description } = req.body || {};
 
     if (!reason || !description) {
       return res.status(400).json({ success: false, error: 'Reason and detailed description are required' });
@@ -184,8 +218,8 @@ async function reportPropertyHandler(req: AuthenticatedRequest, res: Response) {
     const report = await campusStayRepo.createReport(reporter, {
       targetType: 'property',
       targetId: req.params.id,
-      reason,
-      description
+      reason: String(reason),
+      description: String(description).slice(0, 2000)
     });
 
     void notifyDeskInBackground({
@@ -194,7 +228,7 @@ async function reportPropertyHandler(req: AuthenticatedRequest, res: Response) {
       email: reporter.email,
       phone: reporter.phoneNumber,
       topic: `Listing Report (${reason}) — ${report.targetTitle}`,
-      message: description
+      message: String(description)
     });
 
     res.status(201).json({ success: true, data: report, message: 'Report submitted for administrative moderation' });
@@ -203,24 +237,23 @@ async function reportPropertyHandler(req: AuthenticatedRequest, res: Response) {
   }
 }
 
-propertiesRouter.use(optionalAuth);
+propertiesRouter.get('/', optionalAuth, listPropertiesHandler);
+propertiesRouter.get('/properties', optionalAuth, listPropertiesHandler);
 
-propertiesRouter.get('/', listPropertiesHandler);
-propertiesRouter.get('/properties', listPropertiesHandler);
+propertiesRouter.get('/saved', requireAuth, getSavedHandler);
+propertiesRouter.get('/saved/list', requireAuth, getSavedHandler);
 
-propertiesRouter.get('/saved', getSavedHandler);
-propertiesRouter.get('/saved/list', getSavedHandler);
+propertiesRouter.get('/properties/:id', optionalAuth, getPropertyHandler);
+propertiesRouter.post('/properties/:id/inquire', optionalAuth, inquirePropertyHandler);
+propertiesRouter.post('/properties/:id/save', requireAuth, savePropertyHandler);
+propertiesRouter.delete('/properties/:id/save', requireAuth, unsavePropertyHandler);
+propertiesRouter.post('/properties/:id/reviews', optionalAuth, addReviewHandler);
+propertiesRouter.post('/properties/:id/report', optionalAuth, reportPropertyHandler);
 
-propertiesRouter.get('/properties/:id', getPropertyHandler);
-propertiesRouter.post('/properties/:id/inquire', inquirePropertyHandler);
-propertiesRouter.post('/properties/:id/save', savePropertyHandler);
-propertiesRouter.delete('/properties/:id/save', unsavePropertyHandler);
-propertiesRouter.post('/properties/:id/reviews', addReviewHandler);
-propertiesRouter.post('/properties/:id/report', reportPropertyHandler);
+propertiesRouter.get('/:id', optionalAuth, getPropertyHandler);
+propertiesRouter.post('/:id/inquire', optionalAuth, inquirePropertyHandler);
+propertiesRouter.post('/:id/save', requireAuth, savePropertyHandler);
+propertiesRouter.delete('/:id/save', requireAuth, unsavePropertyHandler);
+propertiesRouter.post('/:id/reviews', optionalAuth, addReviewHandler);
+propertiesRouter.post('/:id/report', optionalAuth, reportPropertyHandler);
 
-propertiesRouter.get('/:id', getPropertyHandler);
-propertiesRouter.post('/:id/inquire', inquirePropertyHandler);
-propertiesRouter.post('/:id/save', savePropertyHandler);
-propertiesRouter.delete('/:id/save', unsavePropertyHandler);
-propertiesRouter.post('/:id/reviews', addReviewHandler);
-propertiesRouter.post('/:id/report', reportPropertyHandler);

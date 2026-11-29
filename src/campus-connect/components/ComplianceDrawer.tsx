@@ -27,11 +27,14 @@ export const ComplianceDrawer: React.FC<ComplianceDrawerProps> = ({ isOpen, onCl
   if (!isOpen) return null;
 
   const handleExportData = async () => {
+    if (!currentUser) {
+      setStatusError('Please sign in to export your CampusStay account data.');
+      return;
+    }
     setDownloading(true);
     setStatusError('');
     try {
-      const res = await fetch(`/api/v1/auth/compliance/export/${currentUser.id}`);
-      const data = await res.json();
+      const data = await campusStayApi.exportUserData(currentUser.id);
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -41,14 +44,18 @@ export const ComplianceDrawer: React.FC<ComplianceDrawerProps> = ({ isOpen, onCl
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } catch {
-      setStatusError('Data export failed. Please try again.');
+    } catch (err: any) {
+      setStatusError(err?.message || 'Data export failed. Please try again.');
     } finally {
       setDownloading(false);
     }
   };
 
   const handleErasure = async () => {
+    if (!currentUser) {
+      setStatusError('Please sign in to submit a Right to Erasure request.');
+      return;
+    }
     setDeleting(true);
     setStatusError('');
     try {
@@ -56,12 +63,12 @@ export const ComplianceDrawer: React.FC<ComplianceDrawerProps> = ({ isOpen, onCl
       setErasureDone(true);
       setConfirmingErasure(false);
       setTimeout(() => {
-        logout();
+        void logout();
         onClose();
         setErasureDone(false);
       }, 1800);
-    } catch {
-      setStatusError('Failed to process erasure request.');
+    } catch (err: any) {
+      setStatusError(err?.message || 'Failed to process erasure request.');
     } finally {
       setDeleting(false);
     }
@@ -131,39 +138,45 @@ export const ComplianceDrawer: React.FC<ComplianceDrawerProps> = ({ isOpen, onCl
             Your Statutory Data Subject Rights
           </h3>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
-              onClick={handleExportData}
-              disabled={downloading}
-              className="flex-1 p-3.5 rounded-xl border border-[#F4EFE6]/15 bg-[#1A1C18] hover:border-[#C9894B] text-left transition-colors flex items-center justify-between cursor-pointer"
-            >
-              <div>
-                <p className="text-xs font-bold text-[#F4EFE6]">
-                  Right to Access & Portability
-                </p>
-                <p className="text-[11px] text-[#B8B1A5] mt-0.5">
-                  Export complete copy of your CampusStay profile and inquiries (JSON).
-                </p>
-              </div>
-              <Download className="w-4 h-4 text-[#C9894B] shrink-0 ml-2" />
-            </button>
+          {!currentUser ? (
+            <p className="text-xs text-[#B8B1A5] p-3.5 rounded-xl bg-[#1A1C18] border border-[#F4EFE6]/12">
+              Sign in with your CampusStay account to export your personal data JSON or exercise your Right to Erasure directly. You may also contact the Data Protection Officer below.
+            </p>
+          ) : (
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={handleExportData}
+                disabled={downloading}
+                className="flex-1 p-3.5 rounded-xl border border-[#F4EFE6]/15 bg-[#1A1C18] hover:border-[#C9894B] text-left transition-colors flex items-center justify-between cursor-pointer"
+              >
+                <div>
+                  <p className="text-xs font-bold text-[#F4EFE6]">
+                    Right to Access & Portability
+                  </p>
+                  <p className="text-[11px] text-[#B8B1A5] mt-0.5">
+                    Export complete copy of your CampusStay profile and inquiries (JSON).
+                  </p>
+                </div>
+                <Download className="w-4 h-4 text-[#C9894B] shrink-0 ml-2" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setConfirmingErasure(true)}
-              disabled={deleting}
-              className="flex-1 p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-left transition-colors flex items-center justify-between cursor-pointer"
-            >
-              <div>
-                <p className="text-xs font-bold text-rose-300">Right to Erasure (Section 40)</p>
-                <p className="text-[11px] text-rose-300/80 mt-0.5">
-                  Anonymize personal identifier tokens and purge active records.
-                </p>
-              </div>
-              <Trash2 className="w-4 h-4 text-rose-300 shrink-0 ml-2" />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setConfirmingErasure(true)}
+                disabled={deleting}
+                className="flex-1 p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-left transition-colors flex items-center justify-between cursor-pointer"
+              >
+                <div>
+                  <p className="text-xs font-bold text-rose-300">Right to Erasure (Section 40)</p>
+                  <p className="text-[11px] text-rose-300/80 mt-0.5">
+                    Anonymize personal identifier tokens and purge active records.
+                  </p>
+                </div>
+                <Trash2 className="w-4 h-4 text-rose-300 shrink-0 ml-2" />
+              </button>
+            </div>
+          )}
 
           {confirmingErasure && (
             <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-3 text-xs">

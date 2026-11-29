@@ -123,7 +123,7 @@ test('CampusStay: Homepage and catalog photos resolve to published files', () =>
     ...INITIAL_PROPERTIES.flatMap((property) => property.images.map((image) => image.url))
   ]);
   for (const imageUrl of imageUrls) {
-    assert.ok(imageUrl?.startsWith('/assets/images/'), `Not a published photo URL: ${imageUrl}`);
+    assert.ok(imageUrl?.startsWith('/images/'), `Not a published photo URL: ${imageUrl}`);
     assert.ok(existsSync(new URL(`../../public${imageUrl}`, import.meta.url)), `Missing photo: ${imageUrl}`);
   }
 });

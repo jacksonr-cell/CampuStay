@@ -1,34 +1,57 @@
 import { Router } from 'express';
 import { campusStayRepo } from '../../../db/repository.ts';
 import { ensureSeeded } from '../../../db/seed.ts';
-import { getAllUsers, getUserByUid } from '../../../db/users.ts';
-import { optionalAuth, type AuthenticatedRequest } from '../../../middleware/auth.ts';
+import {
+  optionalAuth,
+  requireAuth,
+  requireLandlordOrAdmin,
+  type AuthenticatedRequest
+} from '../../../middleware/auth.ts';
+import type { User } from '../../types.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
 
 export const inquiriesRouter = Router();
 
-inquiriesRouter.use(optionalAuth);
+function buildGuestStudent(name: string, email: string, phone?: string): User {
+  return {
+    id: 'guest-visitor',
+    email,
+    fullName: name,
+    phoneNumber: phone,
+    role: 'student',
+    isVerified: false,
+    kycStatus: 'unverified',
+    createdAt: new Date().toISOString()
+  };
+}
 
-inquiriesRouter.post('/', async (req: AuthenticatedRequest, res) => {
+inquiriesRouter.post('/', optionalAuth, async (req: AuthenticatedRequest, res) => {
   try {
     await ensureSeeded();
-    const { studentId, propertyId, message, moveInDate, studentName, studentEmail, studentPhone } = req.body;
-    if (!propertyId || !message) {
+    const { propertyId, message, moveInDate, studentName, studentEmail, studentPhone } = req.body || {};
+    if (!propertyId || !message || !String(message).trim()) {
       return res.status(400).json({ success: false, error: 'Property ID and message are required' });
     }
 
-    let student = req.user || (await getUserByUid(studentId || 'usr-student-1'));
+    let student = req.user;
     if (!student) {
-      const users = await getAllUsers();
-      student = users[0];
+      const cleanName = String(studentName || '').trim();
+      const cleanEmail = String(studentEmail || '').trim();
+      if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Full name and a valid email address are required to submit an inquiry.'
+        });
+      }
+      student = buildGuestStudent(cleanName, cleanEmail, studentPhone ? String(studentPhone).trim() : undefined);
     }
 
     const booking = await campusStayRepo.createInquiry(student, String(propertyId), {
-      message: String(message),
-      moveInDate,
-      studentName,
-      studentEmail,
-      studentPhone
+      message: String(message).trim(),
+      moveInDate: moveInDate ? String(moveInDate) : undefined,
+      studentName: studentName ? String(studentName).trim() : undefined,
+      studentEmail: studentEmail ? String(studentEmail).trim() : undefined,
+      studentPhone: studentPhone ? String(studentPhone).trim() : undefined
     });
 
     void notifyDeskInBackground({
@@ -47,8 +70,14 @@ inquiriesRouter.post('/', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-inquiriesRouter.get('/student/:studentId', async (req: AuthenticatedRequest, res) => {
+inquiriesRouter.get('/student/:studentId', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
+    if (req.user!.role !== 'admin' && req.user!.id !== req.params.studentId) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden: You can only view your own accommodation applications.'
+      });
+    }
     const list = await campusStayRepo.getStudentInquiries(req.params.studentId);
     res.json({ success: true, count: list.length, data: list });
   } catch (err: any) {
@@ -56,40 +85,63 @@ inquiriesRouter.get('/student/:studentId', async (req: AuthenticatedRequest, res
   }
 });
 
-inquiriesRouter.get('/landlord/:landlordId', async (req: AuthenticatedRequest, res) => {
-  try {
-    const list = await campusStayRepo.getLandlordInquiries(req.params.landlordId);
-    res.json({ success: true, count: list.length, data: list });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message || 'Failed to load inquiries' });
-  }
-});
-
-inquiriesRouter.patch('/:id/respond', async (req: AuthenticatedRequest, res) => {
-  try {
-    const { landlordId, status, responseText } = req.body;
-    if (!status || !['accepted', 'rejected'].includes(status)) {
-      return res.status(400).json({ success: false, error: "Status must be 'accepted' or 'rejected'" });
+inquiriesRouter.get(
+  '/landlord/:landlordId',
+  requireAuth,
+  requireLandlordOrAdmin,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      if (req.user!.role !== 'admin' && req.user!.id !== req.params.landlordId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: You can only view inquiries for your own properties.'
+        });
+      }
+      const list = await campusStayRepo.getLandlordInquiries(req.params.landlordId);
+      res.json({ success: true, count: list.length, data: list });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message || 'Failed to load inquiries' });
     }
-
-    const actorUid = req.user?.id || landlordId || 'usr-landlord-1';
-    const updated = await campusStayRepo.respondToInquiry(actorUid, req.params.id, status, responseText);
-    if (!updated) {
-      return res.status(404).json({ success: false, error: 'Inquiry not found' });
-    }
-
-    void notifyDeskInBackground({
-      id: `${updated.id}-resp-${Date.now()}`,
-      name: updated.studentName,
-      email: updated.studentEmail,
-      phone: updated.studentPhone,
-      topic: `Inquiry ${status === 'accepted' ? 'Accepted' : 'Declined'} — ${updated.propertyTitle}`,
-      message: `Landlord marked inquiry ${updated.id} as ${status}.${responseText ? `\nResponse note: ${responseText}` : ''}`
-    });
-
-    res.json({ success: true, data: updated, message: `Inquiry status updated to ${status}` });
-  } catch (err: any) {
-    const status = err.message?.startsWith('Unauthorized') ? 403 : 500;
-    res.status(status).json({ success: false, error: err.message || 'Failed to respond to inquiry' });
   }
-});
+);
+
+inquiriesRouter.patch(
+  '/:id/respond',
+  requireAuth,
+  requireLandlordOrAdmin,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const { status, responseText } = req.body || {};
+      if (!status || !['accepted', 'rejected'].includes(status)) {
+        return res.status(400).json({ success: false, error: "Status must be 'accepted' or 'rejected'" });
+      }
+
+      const updated = await campusStayRepo.respondToInquiry(
+        req.user!.id,
+        req.params.id,
+        status,
+        responseText ? String(responseText).trim() : undefined
+      );
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Inquiry not found' });
+      }
+
+      void notifyDeskInBackground({
+        id: `${updated.id}-resp-${Date.now()}`,
+        name: updated.studentName,
+        email: updated.studentEmail,
+        phone: updated.studentPhone,
+        topic: `Inquiry ${status === 'accepted' ? 'Accepted' : 'Declined'} — ${updated.propertyTitle}`,
+        message: `Landlord marked inquiry ${updated.id} as ${status}.${
+          responseText ? `\nResponse note: ${responseText}` : ''
+        }`
+      });
+
+      res.json({ success: true, data: updated, message: `Inquiry status updated to ${status}` });
+    } catch (err: any) {
+      const status = err.message?.startsWith('Unauthorized') ? 403 : 500;
+      res.status(status).json({ success: false, error: err.message || 'Failed to respond to inquiry' });
+    }
+  }
+);
+

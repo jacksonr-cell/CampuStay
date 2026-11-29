@@ -1,18 +1,33 @@
 import { Router } from 'express';
 import { campusStayRepo } from '../../../db/repository.ts';
 import { ensureSeeded } from '../../../db/seed.ts';
-import { getAllUsers, getUserByUid } from '../../../db/users.ts';
-import { optionalAuth, type AuthenticatedRequest } from '../../../middleware/auth.ts';
+import {
+  optionalAuth,
+  requireAdmin,
+  requireAuth,
+  type AuthenticatedRequest
+} from '../../../middleware/auth.ts';
+import type { User } from '../../types.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
 
 export const reportsRouter = Router();
 
-reportsRouter.use(optionalAuth);
+function buildGuestReporter(): User {
+  return {
+    id: 'guest-visitor',
+    email: 'anonymous-report@campusstay.co.ke',
+    fullName: 'CampusStay Visitor',
+    role: 'student',
+    isVerified: false,
+    kycStatus: 'unverified',
+    createdAt: new Date().toISOString()
+  };
+}
 
-reportsRouter.post('/', async (req: AuthenticatedRequest, res) => {
+reportsRouter.post('/', optionalAuth, async (req: AuthenticatedRequest, res) => {
   try {
     await ensureSeeded();
-    const { reporterId, targetType, targetId, reason, description } = req.body;
+    const { targetType, targetId, reason, description } = req.body || {};
     if (!targetType || !targetId || !reason) {
       return res.status(400).json({
         success: false,
@@ -20,33 +35,31 @@ reportsRouter.post('/', async (req: AuthenticatedRequest, res) => {
       });
     }
 
-    let reporter = req.user || (await getUserByUid(reporterId || 'usr-student-1'));
-    if (!reporter) {
-      const users = await getAllUsers();
-      reporter = users[0];
-    }
+    const reporter = req.user || buildGuestReporter();
 
     const existingReports = await campusStayRepo.getReports();
-    const existing = existingReports.find(
-      (r) =>
-        r.reporterId === reporter.id &&
-        r.targetType === targetType &&
-        r.targetId === targetId &&
-        r.status === 'pending'
-    );
+    if (req.user) {
+      const existing = existingReports.find(
+        (r) =>
+          r.reporterId === reporter.id &&
+          r.targetType === targetType &&
+          r.targetId === targetId &&
+          r.status === 'pending'
+      );
 
-    if (existing) {
-      return res.status(409).json({
-        success: false,
-        error: 'You have already reported this content'
-      });
+      if (existing) {
+        return res.status(409).json({
+          success: false,
+          error: 'You have already reported this content'
+        });
+      }
     }
 
     const report = await campusStayRepo.createReport(reporter, {
       targetType: targetType === 'landlord' ? 'landlord' : 'property',
       targetId: String(targetId),
       reason: String(reason),
-      description: String(description || 'Reported for moderation review')
+      description: String(description || 'Reported for moderation review').slice(0, 2000)
     });
 
     void notifyDeskInBackground({
@@ -68,7 +81,7 @@ reportsRouter.post('/', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-reportsRouter.get('/pending', async (_req, res) => {
+reportsRouter.get('/pending', requireAuth, requireAdmin, async (_req, res) => {
   try {
     const reports = await campusStayRepo.getReports();
     const pending = reports.filter((r) => r.status === 'pending');
@@ -78,9 +91,9 @@ reportsRouter.get('/pending', async (_req, res) => {
   }
 });
 
-reportsRouter.patch('/:id/review', async (req: AuthenticatedRequest, res) => {
+reportsRouter.patch('/:id/review', requireAuth, requireAdmin, async (req: AuthenticatedRequest, res) => {
   try {
-    const { adminId, status, moderatorNote } = req.body;
+    const { status, moderatorNote } = req.body || {};
     if (!status || !['actioned', 'dismissed'].includes(status)) {
       return res.status(400).json({
         success: false,
@@ -88,8 +101,13 @@ reportsRouter.patch('/:id/review', async (req: AuthenticatedRequest, res) => {
       });
     }
 
-    const actorUid = req.user?.id || adminId || 'usr-admin-1';
-    const updated = await campusStayRepo.actionReport(actorUid, req.params.id, status, moderatorNote || '');
+    const actorUid = req.user!.id;
+    const updated = await campusStayRepo.actionReport(
+      actorUid,
+      req.params.id,
+      status,
+      String(moderatorNote || '')
+    );
     if (!updated) {
       return res.status(404).json({ success: false, error: 'Report not found' });
     }
@@ -99,3 +117,4 @@ reportsRouter.patch('/:id/review', async (req: AuthenticatedRequest, res) => {
     res.status(500).json({ success: false, error: err.message || 'Failed to review report' });
   }
 });
+

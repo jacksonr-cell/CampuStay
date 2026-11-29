@@ -57,28 +57,28 @@ export const KENYA_COUNTIES: string[] = [
 ];
 
 export const UNIVERSITY_CAMPUS_IMAGES = {
-  strathmore: '/assets/images/uni_strathmore_madaraka_1793557834954.jpg',
-  uon: '/assets/images/uni_uon_main_campus_1793557835336.jpg',
-  jkuat: '/assets/images/uni_jkuat_juja_campus_1793557835336.jpg',
-  ku: '/assets/images/uni_kenyatta_university_1793557964888.jpg',
-  usiu: '/assets/images/uni_usiu_africa_campus_1793557836614.jpg',
-  kabarak: '/assets/images/uni_kabarak_nakuru_1793557837662.jpg',
-  moi: '/assets/images/uni_moi_university_eldoret_1793558029320.jpg',
-  egerton: '/assets/images/uni_egerton_university_njoro_1793558043076.jpg',
-  tum: '/assets/images/uni_tum_mombasa_campus_1795793647665.jpg',
-  maseno: '/assets/images/uni_maseno_kisumu_campus_1795793648158.jpg',
-  mmust: '/assets/images/uni_mmust_kakamega_campus_1795793648463.jpg',
-  dekut: '/assets/images/uni_dekut_nyeri_campus_1795793649543.jpg',
-  tuk: '/assets/images/uni_tuk_nairobi_cbd_1795793649509.jpg'
+  strathmore: '/images/uni_strathmore_madaraka_1793557834954.jpg',
+  uon: '/images/uni_uon_main_campus_1793557835336.jpg',
+  jkuat: '/images/uni_jkuat_juja_campus_1793557835336.jpg',
+  ku: '/images/uni_kenyatta_university_1793557964888.jpg',
+  usiu: '/images/uni_usiu_africa_campus_1793557836614.jpg',
+  kabarak: '/images/uni_kabarak_nakuru_1793557837662.jpg',
+  moi: '/images/uni_moi_university_eldoret_1793558029320.jpg',
+  egerton: '/images/uni_egerton_university_njoro_1793558043076.jpg',
+  tum: '/images/uni_tum_mombasa_campus_1795793647665.jpg',
+  maseno: '/images/uni_maseno_kisumu_campus_1795793648158.jpg',
+  mmust: '/images/uni_mmust_kakamega_campus_1795793648463.jpg',
+  dekut: '/images/uni_dekut_nyeri_campus_1795793649543.jpg',
+  tuk: '/images/uni_tuk_nairobi_cbd_1795793649509.jpg'
 } as const;
 
 const ROOM_GALLERY_BY_TYPE: Record<PropertyType, string> = {
-  studio: '/assets/images/property_modern_studio_apartment_1793554949043.jpg',
-  bedsitter: '/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
-  apartment: '/assets/images/prop_kabarak_one_bedroom_1795759694647.jpg',
-  shared_room: '/assets/images/property_hostel_shared_room_1793554949001.jpg',
-  hostel: '/assets/images/prop_moi_kesses_bedsitter_1795759695581.jpg',
-  private_room: '/assets/images/prop_usiu_deluxe_studio_1795759695841.jpg'
+  studio: '/images/property_modern_studio_apartment_1793554949043.jpg',
+  bedsitter: '/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
+  apartment: '/images/prop_kabarak_one_bedroom_1795759694647.jpg',
+  shared_room: '/images/property_hostel_shared_room_1793554949001.jpg',
+  hostel: '/images/prop_moi_kesses_bedsitter_1795759695581.jpg',
+  private_room: '/images/prop_usiu_deluxe_studio_1795759695841.jpg'
 };
 
 interface AreaSeedInput {

@@ -1,7 +1,24 @@
-[build.environment]
-SECRETS_SCAN_OMIT_KEYS = "CONTACT_RECIPIENT_EMAIL,CONTACT_RECIPIENT_PHONE,RESEND_FROM_EMAIL,RESEND_FROM_NAME,SMTP_HOST,SMTP_USER"
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
 
 [[redirects]]
-from = "/src/assets/images/*"
-to = "/assets/images/:splat"
-status = 200
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/src/assets/images/*"
+  to = "/images/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

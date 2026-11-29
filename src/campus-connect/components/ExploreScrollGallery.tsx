@@ -16,7 +16,6 @@ import {
   MoreHorizontal,
   Search,
   ShieldCheck,
-  Sliders,
   SlidersHorizontal,
   Sparkles,
   X
@@ -26,6 +25,7 @@ import { PropertyCard } from './PropertyCard.tsx';
 import { InteractiveMapExplorer } from './InteractiveMapExplorer.tsx';
 import { UniversitiesView } from './UniversitiesView.tsx';
 import { KENYA_COUNTIES } from '../data/kenyaUniversities.ts';
+import { normalizeAssetUrl } from '../utils/assetUrl.ts';
 
 export type ExploreViewMode = 'grid' | 'scenes' | 'map' | 'universities';
 
@@ -45,7 +45,6 @@ interface ExploreScrollGalleryProps {
   onViewModeChange: (mode: ExploreViewMode) => void;
   onToggleSave: (propertyId: string) => void;
   onOpenProperty: (property: Property) => void;
-  onOpenLayoutDrawer?: () => void;
   onBrowseAbout?: () => void;
   onOpenConcierge?: () => void;
   onNavigateLandlord?: () => void;
@@ -78,7 +77,6 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
   onViewModeChange,
   onToggleSave,
   onOpenProperty,
-  onOpenLayoutDrawer,
   onBrowseAbout,
   onOpenConcierge,
   onNavigateLandlord
@@ -88,11 +86,26 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
   const [showQuickPopover, setShowQuickPopover] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDraggingStage, setIsDraggingStage] = useState(false);
+  const [viewportTier, setViewportTier] = useState<'phone' | 'tablet' | 'desktop'>('desktop');
 
   const dragStartXRef = React.useRef<number | null>(null);
+  const dragStartYRef = React.useRef<number | null>(null);
+  const dragStartTimeRef = React.useRef<number>(0);
+  const gestureAxisRef = React.useRef<'horizontal' | 'vertical' | null>(null);
   const dragOffsetRef = React.useRef(0);
   const didSwipeRef = React.useRef(false);
   const wheelLockUntilRef = React.useRef(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const updateTier = () => {
+      const w = window.innerWidth;
+      setViewportTier(w < 640 ? 'phone' : w < 1024 ? 'tablet' : 'desktop');
+    };
+    updateTier();
+    window.addEventListener('resize', updateTier, { passive: true });
+    return () => window.removeEventListener('resize', updateTier);
+  }, []);
 
   useEffect(() => {
     setVisibleCount(PAGE_BATCH);
@@ -219,6 +232,9 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, input, select')) return;
     dragStartXRef.current = e.clientX;
+    dragStartYRef.current = e.clientY;
+    dragStartTimeRef.current = Date.now();
+    gestureAxisRef.current = null;
     dragOffsetRef.current = 0;
     didSwipeRef.current = false;
     setIsDraggingStage(true);
@@ -226,12 +242,22 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStartXRef.current === null) return;
-    const delta = e.clientX - dragStartXRef.current;
-    if (Math.abs(delta) > 8) {
+    if (dragStartXRef.current === null || dragStartYRef.current === null) return;
+    const dx = e.clientX - dragStartXRef.current;
+    const dy = e.clientY - dragStartYRef.current;
+
+    if (gestureAxisRef.current === null) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      gestureAxisRef.current = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+    }
+
+    if (gestureAxisRef.current === 'vertical') return;
+
+    if (Math.abs(dx) > 8) {
       didSwipeRef.current = true;
     }
-    const clamped = Math.max(-220, Math.min(220, delta));
+    const maxRange = viewportTier === 'phone' ? 190 : 230;
+    const clamped = Math.max(-maxRange, Math.min(maxRange, dx));
     dragOffsetRef.current = clamped;
     setDragOffsetPx(clamped);
   };
@@ -239,12 +265,21 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
   const handleStagePointerEnd = () => {
     if (dragStartXRef.current === null) return;
     const delta = dragOffsetRef.current;
-    if (delta <= -45) {
-      handleNext();
-    } else if (delta >= 45) {
-      handlePrev();
+    const elapsed = Math.max(16, Date.now() - dragStartTimeRef.current);
+    const velocity = delta / elapsed;
+    const swipeThreshold = viewportTier === 'phone' ? 36 : 45;
+
+    if (gestureAxisRef.current !== 'vertical') {
+      if (delta <= -swipeThreshold || velocity <= -0.32) {
+        handleNext();
+      } else if (delta >= swipeThreshold || velocity >= 0.32) {
+        handlePrev();
+      }
     }
+
     dragStartXRef.current = null;
+    dragStartYRef.current = null;
+    gestureAxisRef.current = null;
     dragOffsetRef.current = 0;
     setIsDraggingStage(false);
     setDragOffsetPx(0);
@@ -521,9 +556,9 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
         : [];
 
     const activeImg =
-      activeProperty?.images.find((i) => i.isPrimary)?.url ||
-      activeProperty?.images[0]?.url ||
-      '/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
+      normalizeAssetUrl(activeProperty?.images.find((i) => i.isPrimary)?.url) ||
+      normalizeAssetUrl(activeProperty?.images[0]?.url) ||
+      '/images/uni_strathmore_madaraka_1793557834954.jpg';
 
     const activeSaved = activeProperty ? savedPropertyIds.has(activeProperty.id) : false;
 
@@ -536,7 +571,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
       >
         {/* Atmospheric Studio Lounge Backdrop */}
         <img
-          src="/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
+          src="/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
@@ -569,7 +604,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                 onClick={handlePrev}
                 disabled={properties.length <= 1}
                 aria-label="Previous accommodation"
-                className="w-8 h-8 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6]/20 text-[#F4EFE6] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer"
+                className="hidden sm:flex w-8 h-8 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6]/20 text-[#F4EFE6] disabled:opacity-35 items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -578,7 +613,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                 onClick={handleNext}
                 disabled={properties.length <= 1}
                 aria-label="Next accommodation"
-                className="w-8 h-8 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6]/20 text-[#F4EFE6] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer"
+                className="hidden sm:flex w-8 h-8 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6]/20 text-[#F4EFE6] disabled:opacity-35 items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -588,11 +623,15 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
             <button
               type="button"
               onClick={() => setFiltersOpen((o) => !o)}
-              className="flex-1 min-w-0 flex items-center justify-center gap-2 px-3 py-1 rounded-full hover:bg-[#F4EFE6]/10 transition-colors cursor-pointer text-xs sm:text-sm"
+              className="flex-1 min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 rounded-full hover:bg-[#F4EFE6]/10 transition-colors cursor-pointer text-xs sm:text-sm"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#C9894B] shrink-0" />
-              <span className="font-medium text-[#F4EFE6] truncate">{scopeTitle}</span>
-              <span className="hidden sm:inline font-mono text-[11px] text-[#B8B1A5] tabular-nums shrink-0">
+              <span className="font-medium text-[#F4EFE6] truncate">
+                {viewportTier === 'phone' && scopeTitle === 'CampusStay · All 47 Counties'
+                  ? 'All 47 Counties'
+                  : scopeTitle}
+              </span>
+              <span className="font-mono text-[11px] text-[#B8B1A5] tabular-nums shrink-0">
                 ({properties.length})
               </span>
             </button>
@@ -604,10 +643,10 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                 onClick={() => onViewModeChange('universities')}
                 title="Browse 47 Counties & Universities"
                 aria-label="Browse 47 Counties and Universities"
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6] text-[#F4EFE6] hover:text-[#1A1C18] border border-[#F4EFE6]/[0.08] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6] text-[#F4EFE6] hover:text-[#1A1C18] border border-[#F4EFE6]/[0.08] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <GraduationCap className="w-3.5 h-3.5 text-[#C9894B]" />
-                <span className="hidden sm:inline">Universities</span>
+                <span>Universities</span>
               </button>
 
               <button
@@ -615,7 +654,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                 onClick={() => onViewModeChange('map')}
                 title="Open Interactive Campus Map"
                 aria-label="Open Interactive Campus Map"
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6] text-[#F4EFE6] hover:text-[#1A1C18] border border-[#F4EFE6]/[0.08] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#1A1C18]/40 hover:bg-[#F4EFE6] text-[#F4EFE6] hover:text-[#1A1C18] border border-[#F4EFE6]/[0.08] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <MapIcon className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Map</span>
@@ -788,46 +827,53 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
               onPointerUp={handleStagePointerEnd}
               onPointerCancel={handleStagePointerEnd}
               onPointerLeave={handleStagePointerEnd}
-              className={`relative w-full max-w-[1160px] h-[490px] sm:h-[520px] flex items-center justify-center touch-pan-y select-none ${
+              className={`relative w-full max-w-[1160px] h-[410px] sm:h-[495px] lg:h-[520px] flex items-center justify-center touch-pan-y select-none ${
                 isDraggingStage ? 'cursor-grabbing' : 'cursor-grab'
               }`}
-              style={{ perspective: '1600px' }}
+              style={{ perspective: viewportTier === 'phone' ? '1200px' : '1600px' }}
             >
               {windowCards.map(({ offset, targetIdx, property }) => {
                 const isCenter = offset === 0;
-                const isWingHidden = Math.abs(offset) >= 3;
+                const isPhone = viewportTier === 'phone';
+                const isWingHidden = isPhone ? Math.abs(offset) >= 2 : Math.abs(offset) >= 3;
                 const imgUrl =
-                  property.images.find((i) => i.isPrimary)?.url ||
-                  property.images[0]?.url ||
-                  '/assets/images/uni_strathmore_madaraka_1793557834954.jpg';
+                  normalizeAssetUrl(property.images.find((i) => i.isPrimary)?.url) ||
+                  normalizeAssetUrl(property.images[0]?.url) ||
+                  '/images/uni_strathmore_madaraka_1793557834954.jpg';
+
+                const primaryStep = isPhone ? 196 : viewportTier === 'tablet' ? 225 : 258;
+                const secondaryStep = isPhone ? 330 : viewportTier === 'tablet' ? 395 : 445;
 
                 const baseTranslateX =
                   offset === 0
                     ? 0
                     : offset === -1
-                    ? -258
+                    ? -primaryStep
                     : offset === 1
-                    ? 258
+                    ? primaryStep
                     : offset === -2
-                    ? -445
+                    ? -secondaryStep
                     : offset === 2
-                    ? 445
+                    ? secondaryStep
                     : offset < 0
                     ? -590
                     : 590;
 
-                const dragRatio = dragOffsetPx / 258;
-                const translateX = baseTranslateX + dragOffsetPx * (isCenter ? 0.95 : 0.72);
+                const dragRatio = dragOffsetPx / primaryStep;
+                const translateX = baseTranslateX + dragOffsetPx * (isCenter ? 0.95 : 0.78);
                 const scale =
                   offset === 0
                     ? Math.max(0.86, 1 - Math.abs(dragRatio) * 0.14)
                     : Math.abs(offset) === 1
-                    ? 0.84
+                    ? isPhone
+                      ? 0.82
+                      : 0.84
                     : Math.abs(offset) === 2
                     ? 0.7
                     : 0.56;
                 const rotateY =
-                  (offset === 0 ? 0 : offset < 0 ? 16 : -16) - dragRatio * 10;
+                  (offset === 0 ? 0 : offset < 0 ? (isPhone ? 13 : 16) : isPhone ? -13 : -16) -
+                  dragRatio * 10;
                 const zIndex =
                   offset === 0
                     ? 30
@@ -840,10 +886,13 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                   offset === 0
                     ? 1
                     : Math.abs(offset) === 1
-                    ? 0.92
-                    : Math.abs(offset) === 2
+                    ? isPhone
+                      ? 0.76
+                      : 0.92
+                    : !isPhone && Math.abs(offset) === 2
                     ? 0.72
                     : 0;
+                const imageParallaxX = Math.max(-18, Math.min(18, -dragRatio * 16 + offset * 6));
 
                 return (
                   <article
@@ -860,13 +909,15 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                       opacity,
                       pointerEvents: isWingHidden ? 'none' : 'auto',
                       transitionProperty: 'transform, opacity, box-shadow',
-                      transitionDuration: isDraggingStage ? '0ms' : '520ms',
+                      transitionDuration: isDraggingStage ? '0ms' : '540ms',
                       transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)'
                     }}
-                    className={`absolute flex flex-col justify-between overflow-hidden rounded-[28px] bg-[#1B1D19]/70 backdrop-blur-2xl will-change-transform ${
+                    className={`absolute flex flex-col justify-between overflow-hidden rounded-[24px] sm:rounded-[28px] bg-[#1B1D19]/70 backdrop-blur-2xl will-change-transform ${
                       isCenter
-                        ? 'w-[325px] sm:w-[385px] h-[490px] sm:h-[520px] border border-[#F4EFE6]/10 shadow-[0_32px_90px_rgba(0,0,0,0.68)]'
-                        : 'hidden sm:flex w-[325px] sm:w-[360px] h-[470px] sm:h-[500px] border border-[#F4EFE6]/[0.06] shadow-[0_24px_60px_rgba(0,0,0,0.48)]'
+                        ? 'w-[min(74vw,292px)] sm:w-[355px] md:w-[385px] h-[410px] sm:h-[495px] lg:h-[520px] border border-[#F4EFE6]/10 shadow-[0_32px_90px_rgba(0,0,0,0.68)]'
+                        : `${
+                            Math.abs(offset) <= 1 ? 'flex' : 'hidden sm:flex'
+                          } w-[min(66vw,264px)] sm:w-[335px] md:w-[360px] h-[378px] sm:h-[470px] lg:h-[500px] border border-[#F4EFE6]/[0.06] shadow-[0_24px_60px_rgba(0,0,0,0.48)]`
                     }`}
                   >
                     {/* Clickable Overlay for Side Preview Cards */}
@@ -881,10 +932,10 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                       />
                     )}
 
-                    {/* Top Background Image Layer (Full-height on Side Cards, 56% on Center Card) */}
+                    {/* Top Background Image Layer (Full-height on Side Cards, 48% on phone / 56% on tablet+ Center Card) */}
                     <div
                       className={`relative w-full overflow-hidden transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        isCenter ? 'h-[56%]' : 'h-full'
+                        isCenter ? 'h-[48%] sm:h-[56%]' : 'h-full'
                       }`}
                     >
                       <img
@@ -893,7 +944,11 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         draggable={false}
-                        className="w-full h-full object-cover transition-transform duration-500"
+                        style={{
+                          transform: `translate3d(${imageParallaxX}px, 0, 0) scale(${isCenter ? 1.04 : 1.08})`,
+                          transitionDuration: isDraggingStage ? '0ms' : '560ms'
+                        }}
+                        className="w-full h-full object-cover transition-transform ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
                       />
                       <div
                         className="absolute inset-0 pointer-events-none"
@@ -979,18 +1034,18 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
 
                     {/* Lower Frosted Details Panel (Active Center Card Only) */}
                     {isCenter && (
-                      <div className="relative z-10 flex-1 px-6 pb-5 pt-1 flex flex-col justify-between bg-gradient-to-b from-[#1B1D19]/95 to-[#161814]/95">
-                        <div className="space-y-2">
-                          <div className="flex items-baseline justify-between gap-3">
+                      <div className="relative z-10 flex-1 px-4 sm:px-6 pb-4 sm:pb-5 pt-1 flex flex-col justify-between bg-gradient-to-b from-[#1B1D19]/95 to-[#161814]/95">
+                        <div className="space-y-1.5 sm:space-y-2">
+                          <div className="flex items-baseline justify-between gap-2.5 sm:gap-3">
                             <h3
                               onClick={() => {
                                 if (!didSwipeRef.current) onOpenProperty(property);
                               }}
-                              className="font-display text-2xl font-semibold text-[#F4EFE6] leading-tight line-clamp-1 cursor-pointer hover:text-[#C9894B] transition-colors"
+                              className="font-display text-lg sm:text-2xl font-semibold text-[#F4EFE6] leading-tight line-clamp-2 sm:line-clamp-1 cursor-pointer hover:text-[#C9894B] transition-colors"
                             >
                               {property.title}
                             </h3>
-                            <span className="font-mono text-xs text-[#B8B1A5] tabular-nums shrink-0">
+                            <span className="font-mono text-[11px] sm:text-xs text-[#B8B1A5] tabular-nums shrink-0">
                               {safeIndex + 1}/{properties.length}
                             </span>
                           </div>
@@ -1012,7 +1067,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
                             )}
                           </div>
 
-                          <p className="text-xs text-[#F4EFE6]/80 leading-relaxed line-clamp-3">
+                          <p className="text-xs text-[#F4EFE6]/80 leading-relaxed line-clamp-2 sm:line-clamp-3">
                             {property.description}
                           </p>
                         </div>
@@ -1168,7 +1223,7 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
       {/* Fixed Atmospheric Architectural Background Photo (shared calmly across Grid, Map & Universities) */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
         <img
-          src="/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
+          src="/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-center opacity-45 scale-105"
@@ -1287,18 +1342,6 @@ export const ExploreScrollGallery: React.FC<ExploreScrollGalleryProps> = ({
               >
                 <Building2 className="w-3.5 h-3.5" />
                 <span>List Property</span>
-              </button>
-            )}
-
-            {onOpenLayoutDrawer && viewMode === 'grid' && (
-              <button
-                type="button"
-                onClick={onOpenLayoutDrawer}
-                title="Grid density & layout options"
-                aria-label="Grid density and layout options"
-                className="p-2 rounded-2xl bg-[#F4EFE6]/[0.04] hover:bg-[#F4EFE6]/[0.08] backdrop-blur-xl text-[#B8B1A5] hover:text-[#F4EFE6] transition-colors cursor-pointer"
-              >
-                <Sliders className="w-4 h-4" />
               </button>
             )}
           </div>

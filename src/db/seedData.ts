@@ -115,7 +115,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-sh-1',
         propertyId: 'prop-strathmore-heights',
-        url: '/assets/images/property_modern_studio_apartment_1793554949043.jpg',
+        url: '/images/property_modern_studio_apartment_1793554949043.jpg',
         caption: 'Spacious self-contained studio room with study desk',
         isPrimary: true,
         displayOrder: 1
@@ -123,7 +123,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-sh-2',
         propertyId: 'prop-strathmore-heights',
-        url: '/assets/images/hero_campusstay_twilight_residence_1795759694662.jpg',
+        url: '/images/hero_campusstay_twilight_residence_1795759694662.jpg',
         caption: 'Contemporary residence exterior along Ole Sangale Link',
         isPrimary: false,
         displayOrder: 2
@@ -182,7 +182,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-pk-1',
         propertyId: 'prop-uon-parklands-balcony',
-        url: '/assets/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
+        url: '/images/property_cozy_bedsitter_balcony_1793554950346.jpg',
         caption: 'Bedroom interior with natural daylight and balcony view',
         isPrimary: true,
         displayOrder: 1
@@ -240,7 +240,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-gv-1',
         propertyId: 'prop-jkuat-greenview-hostel',
-        url: '/assets/images/property_hostel_shared_room_1793554949001.jpg',
+        url: '/images/property_hostel_shared_room_1793554949001.jpg',
         caption: 'Twin bed setup with individual study tables and lockers',
         isPrimary: true,
         displayOrder: 1
@@ -298,7 +298,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-ko-1',
         propertyId: 'prop-kabarak-oasis-residence',
-        url: '/assets/images/prop_kabarak_one_bedroom_1795759694647.jpg',
+        url: '/images/prop_kabarak_one_bedroom_1795759694647.jpg',
         caption: 'Sunlit one-bedroom living area and private bedroom suite',
         isPrimary: true,
         displayOrder: 1
@@ -306,7 +306,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-ko-2',
         propertyId: 'prop-kabarak-oasis-residence',
-        url: '/assets/images/uni_kabarak_nakuru_1793557837662.jpg',
+        url: '/images/uni_kabarak_nakuru_1793557837662.jpg',
         caption: 'Walkable distance from Kabarak University Main Gate',
         isPrimary: false,
         displayOrder: 2
@@ -363,7 +363,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-usiu-1',
         propertyId: 'prop-usiu-safari-studios',
-        url: '/assets/images/prop_usiu_deluxe_studio_1795759695841.jpg',
+        url: '/images/prop_usiu_deluxe_studio_1795759695841.jpg',
         caption: 'Deluxe studio with granite kitchenette and ergonomic study corner',
         isPrimary: true,
         displayOrder: 1
@@ -371,7 +371,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-usiu-2',
         propertyId: 'prop-usiu-safari-studios',
-        url: '/assets/images/uni_usiu_africa_campus_1793557836614.jpg',
+        url: '/images/uni_usiu_africa_campus_1793557836614.jpg',
         caption: 'Proximity to USIU campus entrance',
         isPrimary: false,
         displayOrder: 2
@@ -429,7 +429,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-moi-1',
         propertyId: 'prop-moi-chepkoilel-haven',
-        url: '/assets/images/prop_moi_kesses_bedsitter_1795759695581.jpg',
+        url: '/images/prop_moi_kesses_bedsitter_1795759695581.jpg',
         caption: 'Sunlit highland bedsitter with timber study desk overlooking Kesses valley',
         isPrimary: true,
         displayOrder: 1
@@ -437,7 +437,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-moi-2',
         propertyId: 'prop-moi-chepkoilel-haven',
-        url: '/assets/images/uni_moi_university_eldoret_1793558029320.jpg',
+        url: '/images/uni_moi_university_eldoret_1793558029320.jpg',
         caption: 'Walking distance to Moi University Administration block',
         isPrimary: false,
         displayOrder: 2
@@ -494,7 +494,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-egerton-1',
         propertyId: 'prop-egerton-tatton-residence',
-        url: '/assets/images/prop_egerton_garden_apartment_1795759696487.jpg',
+        url: '/images/prop_egerton_garden_apartment_1795759696487.jpg',
         caption: 'Bright 1-bedroom student apartment overlooking Njoro courtyard greenery',
         isPrimary: true,
         displayOrder: 1
@@ -502,7 +502,7 @@ const BASE_FLAGSHIP_PROPERTIES: Property[] = [
       {
         id: 'img-egerton-2',
         propertyId: 'prop-egerton-tatton-residence',
-        url: '/assets/images/uni_egerton_university_njoro_1793558043076.jpg',
+        url: '/images/uni_egerton_university_njoro_1793558043076.jpg',
         caption: 'Proximity to Egerton University campus grounds',
         isPrimary: false,
         displayOrder: 2

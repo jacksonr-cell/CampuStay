@@ -19,6 +19,7 @@ import {
 import type { Property, PropertyReview } from '../types.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { campusStayApi } from '../api/client.ts';
+import { normalizeAssetUrl } from '../utils/assetUrl.ts';
 
 interface PropertyDetailModalProps {
   property: Property | null;
@@ -37,19 +38,13 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   onToggleSave,
   onInquirySubmitted
 }) => {
-  const { currentUser, isFirebaseAuthenticated } = useAuth();
+  const { currentUser } = useAuth();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [showMapInHero, setShowMapInHero] = useState(false);
 
-  const [studentName, setStudentName] = useState(
-    isFirebaseAuthenticated ? currentUser.fullName : ''
-  );
-  const [studentEmail, setStudentEmail] = useState(
-    isFirebaseAuthenticated ? currentUser.email : ''
-  );
-  const [studentPhone, setStudentPhone] = useState(
-    isFirebaseAuthenticated ? currentUser.phoneNumber || '' : ''
-  );
+  const [studentName, setStudentName] = useState(currentUser?.fullName || '');
+  const [studentEmail, setStudentEmail] = useState(currentUser?.email || '');
+  const [studentPhone, setStudentPhone] = useState(currentUser?.phoneNumber || '');
   const [inquiryMessage, setInquiryMessage] = useState(
     'Hello, I am interested in this student residence and would like to schedule an in-person viewing.'
   );
@@ -59,9 +54,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   const [inquiryError, setInquiryError] = useState('');
 
   const [showReviewForm, setShowReviewForm] = useState(false);
-  const [reviewerName, setReviewerName] = useState(
-    isFirebaseAuthenticated ? currentUser.fullName : ''
-  );
+  const [reviewerName, setReviewerName] = useState(currentUser?.fullName || '');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
@@ -73,6 +66,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   const [reportDescription, setReportDescription] = useState('');
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [reportError, setReportError] = useState('');
+
+  useEffect(() => {
+    if (currentUser) {
+      setStudentName((prev) => prev || currentUser.fullName);
+      setStudentEmail((prev) => prev || currentUser.email);
+      setStudentPhone((prev) => prev || currentUser.phoneNumber || '');
+      setReviewerName((prev) => prev || currentUser.fullName);
+    }
+  }, [currentUser?.id]);
 
   useEffect(() => {
     if (property) {
@@ -113,7 +115,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     setInquiryError('');
     try {
       await campusStayApi.submitInquiry({
-        studentId: currentUser.id,
+        studentId: currentUser?.id || 'guest-visitor',
         propertyId: property.id,
         message: inquiryMessage,
         moveInDate,
@@ -137,7 +139,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     setReviewError('');
     try {
       const newReview = await campusStayApi.addReview(property.id, {
-        studentId: currentUser.id,
+        studentId: currentUser?.id || 'guest-visitor',
         rating: reviewRating,
         comment: reviewComment.trim(),
         reviewerName: reviewerName.trim()
@@ -157,7 +159,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     setReportError('');
     try {
       await campusStayApi.submitReport({
-        reporterId: currentUser.id,
+        reporterId: currentUser?.id || 'guest-visitor',
         propertyId: property.id,
         reason: reportReason as any,
         description: reportDescription
@@ -169,9 +171,9 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   };
 
   const currentImg =
-    property.images[activeImageIndex]?.url ||
-    property.images[0]?.url ||
-    '/assets/images/property_modern_studio_apartment_1793554949043.jpg';
+    normalizeAssetUrl(property.images[activeImageIndex]?.url) ||
+    normalizeAssetUrl(property.images[0]?.url) ||
+    '/images/property_modern_studio_apartment_1793554949043.jpg';
 
   return (
     <div
@@ -294,7 +296,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                       }`}
                     >
                       <img
-                        src={img.url}
+                        src={normalizeAssetUrl(img.url) || '/images/property_modern_studio_apartment_1793554949043.jpg'}
                         alt={img.caption || `View ${idx + 1}`}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"

@@ -1,8 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Building2, Heart, Sliders, Sparkles } from 'lucide-react';
+import { Building2, Heart, Sparkles, Lock, LogIn, Clock, CheckCircle2, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { campusStayApi } from '../api/client.ts';
-import type { Property, University, PropertyFilterParams, UserRole } from '../types.ts';
+import type {
+  Property,
+  University,
+  PropertyFilterParams,
+  UserRole,
+  AccommodationBooking
+} from '../types.ts';
 import { Navbar, type NavTab } from './Navbar.tsx';
 import { WelcomeHero } from './WelcomeHero.tsx';
 import { ExploreScrollGallery, type ExploreViewMode } from './ExploreScrollGallery.tsx';
@@ -14,42 +20,6 @@ import { ComplianceDrawer } from './ComplianceDrawer.tsx';
 import { GeminiChatbot } from './GeminiChatbot.tsx';
 import { AccountModal } from './AccountModal.tsx';
 import { AboutView, FeaturesView, ContactView } from './CampusStayPages.tsx';
-import {
-  LayoutIntakeDrawer,
-  DEFAULT_LAYOUT_CONFIG,
-  type LayoutConfig,
-  type SectionId
-} from './LayoutIntakeDrawer.tsx';
-
-const VALID_SECTIONS: SectionId[] = [
-  'welcome_hero',
-  'hero_search',
-  'properties',
-  'map_explorer',
-  'universities_showcase'
-];
-
-function hydrateLayoutConfig(): LayoutConfig {
-  try {
-    const saved = localStorage.getItem('campus_stay_layout_config');
-    if (!saved) return DEFAULT_LAYOUT_CONFIG;
-    const parsed = JSON.parse(saved) as Partial<LayoutConfig>;
-    const cleanOrder = (parsed.sectionOrder || []).filter((id): id is SectionId =>
-      VALID_SECTIONS.includes(id)
-    );
-    return {
-      ...DEFAULT_LAYOUT_CONFIG,
-      ...parsed,
-      sectionOrder: cleanOrder.length > 0 ? cleanOrder : DEFAULT_LAYOUT_CONFIG.sectionOrder,
-      hiddenSections: {
-        ...DEFAULT_LAYOUT_CONFIG.hiddenSections,
-        ...(parsed.hiddenSections || {})
-      }
-    };
-  } catch {
-    return DEFAULT_LAYOUT_CONFIG;
-  }
-}
 
 export const CampusConnectApp: React.FC = () => {
   const { currentUser } = useAuth();
@@ -58,28 +28,15 @@ export const CampusConnectApp: React.FC = () => {
   const [viewMode, setViewMode] = useState<ExploreViewMode>('scenes');
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
-  const [isLayoutDrawerOpen, setIsLayoutDrawerOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [accountModalMode, setAccountModalMode] = useState<'login' | 'register'>('login');
   const [accountModalRole, setAccountModalRole] = useState<'student' | 'landlord'>('student');
 
-  const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(hydrateLayoutConfig);
-
-  const handleUpdateLayoutConfig = (newConfig: LayoutConfig) => {
-    setLayoutConfig(newConfig);
-    try {
-      localStorage.setItem('campus_stay_layout_config', JSON.stringify(newConfig));
-    } catch {
-      // ignore storage quota errors
-    }
-  };
-
   const [universities, setUniversities] = useState<University[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [allProperties, setAllProperties] = useState<Property[]>([]);
-  const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(
-    new Set(['prop-strathmore-heights'])
-  );
+  const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(new Set());
+  const [studentInquiries, setStudentInquiries] = useState<AccommodationBooking[]>([]);
   const [filters, setFilters] = useState<PropertyFilterParams>({
     propertyType: 'all',
     sortBy: 'newest',
@@ -110,16 +67,18 @@ export const CampusConnectApp: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [unis, props, fullCatalog, saved] = await Promise.all([
+      const [unis, props, fullCatalog, saved, inqs] = await Promise.all([
         campusStayApi.getUniversities(),
         campusStayApi.getProperties(filters),
         hasActiveFilterParams ? campusStayApi.getProperties({}) : Promise.resolve(null),
-        campusStayApi.getSavedProperties(currentUser.id)
+        currentUser ? campusStayApi.getSavedProperties(currentUser.id).catch(() => []) : Promise.resolve([]),
+        currentUser ? campusStayApi.getStudentInquiries(currentUser.id).catch(() => []) : Promise.resolve([])
       ]);
       setUniversities(unis);
       setProperties(props);
       setAllProperties(fullCatalog ?? props);
       setSavedPropertyIds(new Set(saved.map((p) => p.id)));
+      setStudentInquiries(inqs);
     } catch (err) {
       console.error('CampusStay data loading error:', err);
     } finally {
@@ -128,9 +87,9 @@ export const CampusConnectApp: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchData();
+    void fetchData();
   }, [
-    currentUser.id,
+    currentUser?.id,
     filters.universityId,
     filters.campusId,
     filters.county,
@@ -159,6 +118,10 @@ export const CampusConnectApp: React.FC = () => {
   };
 
   const handleToggleSave = async (propertyId: string) => {
+    if (!currentUser) {
+      handleOpenAccountModal('login', 'student');
+      return;
+    }
     try {
       const res = await campusStayApi.toggleSaveProperty(currentUser.id, propertyId);
       setSavedPropertyIds((prev) => {
@@ -194,7 +157,7 @@ export const CampusConnectApp: React.FC = () => {
       setCurrentTab('admin');
       window.scrollTo({ top: 0, behavior: 'auto' });
     } else {
-      setCurrentTab('explore');
+      setCurrentTab('saved');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -208,12 +171,15 @@ export const CampusConnectApp: React.FC = () => {
     currentTab !== 'admin' &&
     currentTab !== 'explore';
 
+  const canAccessLandlord = currentUser?.role === 'landlord' || currentUser?.role === 'admin';
+  const canAccessAdmin = currentUser?.role === 'admin';
+
   return (
     <div className="min-h-screen bg-[#1A1C18] text-[#F4EFE6] flex flex-col relative overflow-x-hidden">
       {showSharedAmbientBackdrop && (
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
           <img
-            src="/assets/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
+            src="/images/explore_cinematic_lounge_backdrop_1795796638715.jpg"
             alt=""
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center opacity-[0.44] scale-[1.03]"
@@ -231,6 +197,7 @@ export const CampusConnectApp: React.FC = () => {
       <Navbar
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
+        onOpenAccount={handleOpenAccountModal}
       />
 
       <main className="flex-1 relative z-10">
@@ -257,7 +224,7 @@ export const CampusConnectApp: React.FC = () => {
             filters={filters}
             savedPropertyIds={savedPropertyIds}
             viewMode={viewMode}
-            gridColumns={layoutConfig.gridColumns}
+            gridColumns={3}
             loading={loading}
             galleryIndex={galleryIndex}
             onGalleryIndexChange={setGalleryIndex}
@@ -266,14 +233,13 @@ export const CampusConnectApp: React.FC = () => {
             onViewModeChange={setViewMode}
             onToggleSave={handleToggleSave}
             onOpenProperty={handleOpenProperty}
-            onOpenLayoutDrawer={() => setIsLayoutDrawerOpen(true)}
             onBrowseAbout={() => {
               setCurrentTab('about');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onOpenConcierge={() => setIsChatbotOpen(true)}
             onNavigateLandlord={() => {
-              if (currentUser.role === 'landlord' || currentUser.role === 'admin') {
+              if (canAccessLandlord) {
                 setCurrentTab('landlord');
                 window.scrollTo({ top: 0, behavior: 'auto' });
               } else {
@@ -302,7 +268,7 @@ export const CampusConnectApp: React.FC = () => {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onNavigateLandlord={() => {
-              if (currentUser.role === 'landlord' || currentUser.role === 'admin') {
+              if (canAccessLandlord) {
                 setCurrentTab('landlord');
                 window.scrollTo({ top: 0, behavior: 'auto' });
               } else {
@@ -317,55 +283,175 @@ export const CampusConnectApp: React.FC = () => {
         )}
 
         {currentTab === 'saved' && (
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-24 pb-12 space-y-6">
-            <div>
-              <span className="text-xs font-mono uppercase tracking-[0.18em] font-semibold text-[#C9894B]">
-                Student Shortlist
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-semibold text-[#F4EFE6] font-display mt-1 tabular-nums">
-                Your Saved Accommodations ({savedPropertyIds.size})
-              </h1>
-              <p className="text-xs sm:text-sm text-[#B8B1A5] mt-1">
-                Compare your shortlisted hostels and apartments before scheduling viewing appointments.
-              </p>
-            </div>
-
-            {savedPropertiesList.length === 0 ? (
-              <div className="py-16 text-center bg-[#242722]/40 backdrop-blur-xl rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.22)]">
-                <Heart className="w-12 h-12 text-[#B8B1A5] mx-auto mb-2" />
-                <p className="text-sm font-bold text-[#F4EFE6]">No saved stays yet</p>
-                <p className="text-xs text-[#B8B1A5] mt-1">
-                  Click the heart icon on any residence card to save it to your CampusStay shortlist.
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-24 pb-12 space-y-10">
+            {!currentUser ? (
+              <div className="py-16 px-6 text-center bg-[#242722]/60 backdrop-blur-xl rounded-3xl border border-[#F4EFE6]/12 space-y-3">
+                <Lock className="w-10 h-10 text-[#C9894B] mx-auto" />
+                <h1 className="text-xl font-semibold text-[#F4EFE6] font-display">
+                  Sign In to Track Saved Stays &amp; Applications
+                </h1>
+                <p className="text-xs sm:text-sm text-[#B8B1A5] max-w-md mx-auto">
+                  Sign in with your CampusStay student account to keep a shortlist and track landlord responses to your accommodation applications.
                 </p>
                 <button
                   type="button"
-                  onClick={() => setCurrentTab('explore')}
-                  className="mt-4 px-5 py-2.5 bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] text-xs font-bold rounded-2xl cursor-pointer transition-colors"
+                  onClick={() => handleOpenAccountModal('login', 'student')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] text-xs font-bold rounded-2xl cursor-pointer transition-colors"
                 >
-                  Explore Accommodations
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In as Student</span>
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {savedPropertiesList.map((property) => (
-                  <PropertyCard
-                    key={property.id}
-                    property={property}
-                    isSaved={true}
-                    onToggleSave={handleToggleSave}
-                    onClick={handleOpenProperty}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="space-y-5">
+                  <div>
+                    <span className="text-xs font-mono uppercase tracking-[0.18em] font-semibold text-[#C9894B]">
+                      Student Shortlist · {currentUser.fullName}
+                    </span>
+                    <h1 className="text-2xl sm:text-3xl font-semibold text-[#F4EFE6] font-display mt-1 tabular-nums">
+                      Your Saved Accommodations ({savedPropertyIds.size})
+                    </h1>
+                    <p className="text-xs sm:text-sm text-[#B8B1A5] mt-1">
+                      Compare your shortlisted hostels and apartments before scheduling viewing appointments.
+                    </p>
+                  </div>
+
+                  {savedPropertiesList.length === 0 ? (
+                    <div className="py-12 text-center bg-[#242722]/40 backdrop-blur-xl rounded-3xl border border-[#F4EFE6]/10">
+                      <Heart className="w-10 h-10 text-[#B8B1A5] mx-auto mb-2" />
+                      <p className="text-sm font-bold text-[#F4EFE6]">No saved stays yet</p>
+                      <p className="text-xs text-[#B8B1A5] mt-1">
+                        Click the heart icon on any residence card to save it to your CampusStay shortlist.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentTab('explore')}
+                        className="mt-4 px-5 py-2.5 bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] text-xs font-bold rounded-2xl cursor-pointer transition-colors"
+                      >
+                        Explore Accommodations
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {savedPropertiesList.map((property) => (
+                        <PropertyCard
+                          key={property.id}
+                          property={property}
+                          isSaved={true}
+                          onToggleSave={handleToggleSave}
+                          onClick={handleOpenProperty}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4 pt-6 border-t border-[#F4EFE6]/12">
+                  <div>
+                    <span className="text-xs font-mono uppercase tracking-[0.18em] font-semibold text-[#C9894B]">
+                      Application Tracking
+                    </span>
+                    <h2 className="text-xl sm:text-2xl font-semibold text-[#F4EFE6] font-display mt-1 tabular-nums">
+                      Your Viewing Applications &amp; Status ({studentInquiries.length})
+                    </h2>
+                  </div>
+
+                  {studentInquiries.length === 0 ? (
+                    <p className="text-xs text-[#B8B1A5] italic">
+                      You have not submitted any accommodation viewing applications yet.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {studentInquiries.map((inq) => (
+                        <div
+                          key={inq.id}
+                          className="p-4 rounded-2xl bg-[#242722]/70 border border-[#F4EFE6]/12 space-y-2.5 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h3 className="font-bold text-sm text-[#F4EFE6]">{inq.propertyTitle}</h3>
+                              <p className="font-mono text-[#B8B1A5] mt-0.5 tabular-nums">
+                                KES {inq.monthlyRent.toLocaleString()} / mo
+                                {inq.moveInDate ? ` · Move-in: ${inq.moveInDate}` : ''}
+                              </p>
+                            </div>
+                            <span
+                              className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-wider shrink-0 ${
+                                inq.status === 'accepted'
+                                  ? 'text-[#4ADE80]'
+                                  : inq.status === 'rejected'
+                                  ? 'text-rose-300'
+                                  : 'text-[#C9894B]'
+                              }`}
+                            >
+                              {inq.status === 'accepted' ? (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              ) : inq.status === 'rejected' ? (
+                                <XCircle className="w-3.5 h-3.5" />
+                              ) : (
+                                <Clock className="w-3.5 h-3.5" />
+                              )}
+                              <span>{inq.status}</span>
+                            </span>
+                          </div>
+                          <p className="text-[#B8B1A5] bg-[#1A1C18]/70 p-2.5 rounded-lg border border-[#F4EFE6]/10">
+                            "{inq.message}"
+                          </p>
+                          {inq.landlordResponse && (
+                            <p className="text-[#4ADE80] text-[11px]">
+                              Landlord reply: {inq.landlordResponse}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
           </div>
         )}
 
-        {currentTab === 'landlord' && (
-          <LandlordDashboard universities={universities} onPropertyCreated={fetchData} />
-        )}
+        {currentTab === 'landlord' &&
+          (canAccessLandlord ? (
+            <LandlordDashboard universities={universities} onPropertyCreated={fetchData} />
+          ) : (
+            <div className="max-w-xl mx-auto px-5 pt-28 pb-16 text-center space-y-4">
+              <Lock className="w-10 h-10 text-[#C9894B] mx-auto" />
+              <h1 className="text-xl font-bold text-[#F4EFE6]">Landlord Portal Access Required</h1>
+              <p className="text-xs text-[#B8B1A5]">
+                Sign in with a CampusStay landlord account to publish listings, confirm room vacancies, and reply to student inquiries.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleOpenAccountModal('login', 'landlord')}
+                className="px-5 py-2.5 bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] text-xs font-bold rounded-xl cursor-pointer transition-colors"
+              >
+                Sign In to Landlord Portal
+              </button>
+            </div>
+          ))}
 
-        {currentTab === 'admin' && <AdminDashboard />}
+        {currentTab === 'admin' &&
+          (canAccessAdmin ? (
+            <AdminDashboard />
+          ) : (
+            <div className="max-w-xl mx-auto px-5 pt-28 pb-16 text-center space-y-4">
+              <Lock className="w-10 h-10 text-rose-400 mx-auto" />
+              <h1 className="text-xl font-bold text-[#F4EFE6]">Administrator Authorization Required</h1>
+              <p className="text-xs text-[#B8B1A5]">
+                This area is restricted to authorized CampusStay moderation administrators.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleOpenAccountModal('login', 'student')}
+                className="px-5 py-2.5 bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] text-xs font-bold rounded-xl cursor-pointer transition-colors"
+              >
+                Sign In
+              </button>
+            </div>
+          ))}
       </main>
 
       <AccountModal
@@ -375,13 +461,6 @@ export const CampusConnectApp: React.FC = () => {
         initialMode={accountModalMode}
         initialAccountType={accountModalRole}
         onAuthSuccess={handleAuthSuccess}
-      />
-
-      <LayoutIntakeDrawer
-        isOpen={isLayoutDrawerOpen}
-        onClose={() => setIsLayoutDrawerOpen(false)}
-        config={layoutConfig}
-        onChangeConfig={handleUpdateLayoutConfig}
       />
 
       <GeminiChatbot isOpen={isChatbotOpen} onClose={() => setIsChatbotOpen(false)} />
@@ -458,15 +537,6 @@ export const CampusConnectApp: React.FC = () => {
               className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
             >
               KDPA 2019 Privacy
-            </button>
-            <span className="text-[#F4EFE6]/20">·</span>
-            <button
-              type="button"
-              onClick={() => setIsLayoutDrawerOpen(true)}
-              className="hover:text-[#F4EFE6] transition-colors cursor-pointer flex items-center gap-1"
-            >
-              <Sliders className="w-3 h-3" />
-              <span>Display</span>
             </button>
           </div>
         </div>

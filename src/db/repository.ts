@@ -28,6 +28,7 @@ import type {
   User
 } from '../campus-connect/types.ts';
 import { UNIVERSITY_CAMPUS_IMAGES } from '../campus-connect/data/kenyaUniversities.ts';
+import { isSafeHttpOrAssetUrl, normalizeAssetUrl } from '../campus-connect/utils/assetUrl.ts';
 
 function mapRowToProperty(row: typeof properties.$inferSelect): Property {
   return {
@@ -67,7 +68,10 @@ function mapRowToProperty(row: typeof properties.$inferSelect): Property {
     viewsCount: row.viewsCount,
     inquiriesCount: row.inquiriesCount,
     lastConfirmedAt: row.lastConfirmedAt.toISOString(),
-    images: row.imagesJson || [],
+    images: (row.imagesJson || []).map((img) => ({
+      ...img,
+      url: normalizeAssetUrl(img.url) || img.url
+    })),
     amenities: row.amenitiesJson || [],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString()
@@ -186,7 +190,7 @@ export const campusStayRepo = {
         city: u.city,
         county: u.county,
         website: u.website,
-        imageUrl: u.imageUrl ?? undefined,
+        imageUrl: normalizeAssetUrl(u.imageUrl) ?? undefined,
         description: u.description ?? undefined,
         establishedYear: u.establishedYear ?? undefined,
         studentPopulation: u.studentPopulation ?? undefined,
@@ -204,11 +208,16 @@ export const campusStayRepo = {
   },
 
   // ── Properties & Filtering ───────────────────────────────────────────────
-  async getProperties(filter: PropertyFilterParams = {}): Promise<Property[]> {
+  async getProperties(
+    filter: PropertyFilterParams & { includeUnverified?: boolean } = {}
+  ): Promise<Property[]> {
     try {
       await ensureSeeded();
       const conditions = [];
 
+      if (!filter.includeUnverified) {
+        conditions.push(eq(properties.isVerified, true));
+      }
       if (filter.universityId) {
         conditions.push(eq(properties.nearestUniversityId, filter.universityId));
       }
@@ -364,31 +373,56 @@ export const campusStayRepo = {
   async createProperty(landlord: User, data: Record<string, any>): Promise<Property> {
     try {
       await ensureSeeded();
+      const title = String(data.title || '').trim();
+      const description = String(data.description || '').trim();
+      const pricePerMonth = Number(data.pricePerMonth);
+      const deposit = data.deposit !== undefined ? Number(data.deposit) : pricePerMonth;
+      const distMeters = Number(data.distanceToCampusMeters ?? data.distanceMeters ?? 500);
+
+      if (!title || title.length < 3) {
+        throw new Error('Property title must be at least 3 characters.');
+      }
+      if (!Number.isFinite(pricePerMonth) || pricePerMonth <= 0) {
+        throw new Error('Monthly rent must be a positive amount in KES.');
+      }
+      if (!Number.isFinite(deposit) || deposit < 0) {
+        throw new Error('Deposit must be zero or a positive amount in KES.');
+      }
+      if (!Number.isFinite(distMeters) || distMeters < 0) {
+        throw new Error('Distance to campus must be a non-negative number of meters.');
+      }
+
       const allUnis = await this.getUniversities();
       const targetUniId = data.nearestUniversityId || data.universityId;
       const university = allUnis.find((u) => u.id === targetUniId) || allUnis[0];
       const targetCampusId = data.nearestCampusId || data.campusId;
       const campus = university.campuses.find((c) => c.id === targetCampusId) || university.campuses[0];
 
-      const id = `prop-${Date.now()}`;
-      const distMeters = Number(data.distanceToCampusMeters ?? data.distanceMeters) || 500;
-      const walkingMins = Number(data.walkingMinutes) || Math.round(distMeters / 75);
+      const id = `prop-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const walkingMins = Number(data.walkingMinutes) || Math.max(1, Math.round(distMeters / 75));
       const now = new Date();
+      const fallbackUrl = university.imageUrl || UNIVERSITY_CAMPUS_IMAGES.strathmore;
 
       const rawImages = Array.isArray(data.images) && data.images.length > 0
-        ? data.images.map((img: any, idx: number) => ({
-            id: img.id || `img-${Date.now()}-${idx}`,
-            propertyId: id,
-            url: img.url || university.imageUrl || UNIVERSITY_CAMPUS_IMAGES.strathmore,
-            caption: img.caption || `${university.shortName} Campus Environs`,
-            isPrimary: img.isPrimary ?? idx === 0,
-            displayOrder: img.displayOrder ?? idx + 1
-          }))
+        ? data.images.map((img: any, idx: number) => {
+            const candidateUrl = typeof img?.url === 'string' ? img.url.trim() : '';
+            if (candidateUrl && !isSafeHttpOrAssetUrl(candidateUrl)) {
+              throw new Error('Image URL must use a valid /images/ path or http(s) URL.');
+            }
+            return {
+              id: img.id || `img-${Date.now()}-${idx}`,
+              propertyId: id,
+              url: candidateUrl || fallbackUrl,
+              caption: String(img.caption || `${university.shortName} Campus Environs`).slice(0, 160),
+              isPrimary: img.isPrimary ?? idx === 0,
+              displayOrder: img.displayOrder ?? idx + 1
+            };
+          })
         : [
             {
               id: `img-${Date.now()}`,
               propertyId: id,
-              url: university.imageUrl || UNIVERSITY_CAMPUS_IMAGES.strathmore,
+              url: fallbackUrl,
               caption: `${university.shortName} Campus Environs`,
               isPrimary: true,
               displayOrder: 1
@@ -412,6 +446,9 @@ export const campusStayRepo = {
             { id: `am-${Date.now()}-3`, propertyId: id, name: 'WiFi Ready', category: 'Connectivity' as const }
           ];
 
+      // Landlords cannot publish verified/live listings directly without admin review.
+      const isVerified = landlord.role === 'admin';
+
       const [inserted] = await db
         .insert(properties)
         .values({
@@ -421,13 +458,13 @@ export const campusStayRepo = {
           landlordPhone: landlord.phoneNumber || '+254 700 000 000',
           landlordEmail: landlord.email,
           landlordVerified: landlord.isVerified,
-          title: data.title || 'Student Accommodation',
-          description: data.description || 'Clean and secure student accommodation near campus.',
+          title,
+          description: description || 'Clean and secure student accommodation near campus.',
           propertyType: data.propertyType || 'studio',
-          address: data.address || `${campus.name} environs`,
-          city: data.city || campus.city,
-          neighborhood: data.neighborhood || campus.name,
-          county: data.county || university.county,
+          address: String(data.address || `${campus.name} environs`).trim(),
+          city: String(data.city || campus.city).trim(),
+          neighborhood: String(data.neighborhood || campus.name).trim(),
+          county: String(data.county || university.county).trim(),
           latitude: Number(data.latitude) || campus.latitude + 0.002,
           longitude: Number(data.longitude) || campus.longitude + 0.002,
           nearestUniversityId: university.id,
@@ -436,16 +473,16 @@ export const campusStayRepo = {
           nearestCampusName: campus.name,
           distanceToCampusMeters: distMeters,
           walkingMinutes: walkingMins,
-          pricePerMonth: Number(data.pricePerMonth) || 10000,
+          pricePerMonth,
           currency: 'KES',
-          deposit: Number(data.deposit) || Number(data.pricePerMonth) || 10000,
+          deposit,
           availableFrom: data.availableFrom || now.toISOString().split('T')[0],
           isAvailable: true,
-          isVerified: landlord.isVerified,
+          isVerified,
           isFeatured: false,
-          bedrooms: Number(data.bedrooms) || 1,
-          bathrooms: Number(data.bathrooms) || 1,
-          maxOccupants: Number(data.maxOccupants) || 1,
+          bedrooms: Math.max(1, Number(data.bedrooms) || 1),
+          bathrooms: Math.max(1, Number(data.bathrooms) || 1),
+          maxOccupants: Math.max(1, Number(data.maxOccupants) || 1),
           ratingAverage: 5.0,
           reviewsCount: 0,
           viewsCount: 1,
@@ -464,11 +501,19 @@ export const campusStayRepo = {
         action: 'CREATE_PROPERTY',
         entityType: 'Property',
         entityId: id,
-        details: `Created listing '${inserted.title}' for KES ${inserted.pricePerMonth}/mo.`
+        details: `Submitted listing '${inserted.title}' for KES ${inserted.pricePerMonth}/mo (${
+          isVerified ? 'verified' : 'pending admin review'
+        }).`
       });
 
       return mapRowToProperty(inserted);
     } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message.includes('must be') || error.message.includes('Image URL'))
+      ) {
+        throw error;
+      }
       throw new Error('Database insert failed while publishing property', { cause: error });
     }
   },
@@ -527,6 +572,15 @@ export const campusStayRepo = {
   ): Promise<Property | null> {
     try {
       await ensureSeeded();
+      const rows = await db.select().from(properties).where(eq(properties.id, propertyId)).limit(1);
+      if (rows.length === 0) return null;
+
+      const current = rows[0];
+      const actor = await getUserByUid(actorUid);
+      if (actor?.role !== 'admin' && current.landlordUid !== actorUid) {
+        throw new Error('Unauthorized: You can only confirm vacancy on your own listings.');
+      }
+
       const now = new Date();
       const [updated] = await db
         .update(properties)
@@ -542,7 +596,7 @@ export const campusStayRepo = {
 
       await recordAudit({
         actorId: actorUid,
-        actorName: updated.landlordName,
+        actorName: actor?.fullName || updated.landlordName,
         action: 'CONFIRM_VACANCY_FRESHNESS',
         entityType: 'Property',
         entityId: propertyId,
@@ -551,7 +605,63 @@ export const campusStayRepo = {
 
       return mapRowToProperty(updated);
     } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Unauthorized')) throw error;
       throw new Error('Database update failed while confirming vacancy', { cause: error });
+    }
+  },
+
+  async getPendingProperties(): Promise<Property[]> {
+    try {
+      await ensureSeeded();
+      const rows = await db
+        .select()
+        .from(properties)
+        .where(eq(properties.isVerified, false))
+        .orderBy(desc(properties.createdAt));
+      return rows.map(mapRowToProperty);
+    } catch (error) {
+      throw new Error('Database query failed while loading pending properties', { cause: error });
+    }
+  },
+
+  async verifyProperty(
+    adminUid: string,
+    propertyId: string,
+    approved: boolean,
+    notes?: string
+  ): Promise<Property | null> {
+    try {
+      await ensureSeeded();
+      const rows = await db.select().from(properties).where(eq(properties.id, propertyId)).limit(1);
+      if (rows.length === 0) return null;
+
+      const now = new Date();
+      const [updated] = await db
+        .update(properties)
+        .set({
+          isVerified: approved,
+          isAvailable: approved ? rows[0].isAvailable : false,
+          updatedAt: now
+        })
+        .where(eq(properties.id, propertyId))
+        .returning();
+
+      if (!updated) return null;
+
+      await recordAudit({
+        actorId: adminUid,
+        actorName: 'CampusStay Compliance Admin',
+        action: approved ? 'APPROVE_PROPERTY_LISTING' : 'REJECT_PROPERTY_LISTING',
+        entityType: 'Property',
+        entityId: propertyId,
+        details: `Listing '${updated.title}' was ${approved ? 'APPROVED' : 'REJECTED'}.${
+          notes ? ` Notes: ${notes}` : ''
+        }`
+      });
+
+      return mapRowToProperty(updated);
+    } catch (error) {
+      throw new Error('Database update failed while verifying property listing', { cause: error });
     }
   },
 
@@ -820,7 +930,7 @@ export const campusStayRepo = {
           securityRating: data.security ?? null,
           landlordRating: data.landlord ?? null,
           comment: data.comment,
-          verifiedStay: true
+          verifiedStay: student.id !== 'guest-visitor'
         })
         .returning();
 
@@ -951,7 +1061,7 @@ export const campusStayRepo = {
   async getAdminStats() {
     await ensureSeeded();
     const [allProps, allUsers, allInqs, allReps] = await Promise.all([
-      this.getProperties(),
+      this.getProperties({ includeUnverified: true }),
       getAllUsers(),
       this.getAllInquiries(),
       this.getReports()
@@ -960,7 +1070,8 @@ export const campusStayRepo = {
     return {
       totalProperties: allProps.length,
       verifiedProperties: allProps.filter((p) => p.isVerified).length,
-      activeVacancies: allProps.filter((p) => p.isAvailable).length,
+      pendingProperties: allProps.filter((p) => !p.isVerified).length,
+      activeVacancies: allProps.filter((p) => p.isVerified && p.isAvailable).length,
       totalUsers: allUsers.length,
       studentsCount: allUsers.filter((u) => u.role === 'student').length,
       landlordsCount: allUsers.filter((u) => u.role === 'landlord').length,

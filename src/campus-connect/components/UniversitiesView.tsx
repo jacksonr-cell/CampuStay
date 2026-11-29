@@ -5,6 +5,7 @@ import {
   filterUniversitiesByCountyAndQuery,
   getCountyDirectorySummary
 } from '../data/kenyaUniversities.ts';
+import { normalizeAssetUrl } from '../utils/assetUrl.ts';
 
 interface UniversitiesViewProps {
   universities: University[];
@@ -265,7 +266,7 @@ export const UniversitiesView: React.FC<UniversitiesViewProps> = ({
                     <div className="relative h-48 w-full overflow-hidden bg-[#1A1C18]/40">
                       {uni.imageUrl ? (
                         <img
-                          src={uni.imageUrl}
+                          src={normalizeAssetUrl(uni.imageUrl)}
                           alt={`${uni.name} campus in ${uni.city}, ${uni.county} County`}
                           loading="lazy"
                           referrerPolicy="no-referrer"

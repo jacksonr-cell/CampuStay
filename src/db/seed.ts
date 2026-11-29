@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   counties,
@@ -11,6 +12,7 @@ import {
   reports,
   auditLogs
 } from './schema.ts';
+import { normalizeAssetUrl } from '../campus-connect/utils/assetUrl.ts';
 import {
   KENYA_COUNTIES,
   KENYA_UNIVERSITIES
@@ -34,9 +36,63 @@ function toSlug(value: string): string {
     .replace(/(^-|-$)/g, '');
 }
 
+async function migrateLegacyImageUrls(): Promise<void> {
+  const existingUnis = await db
+    .select({ id: universities.id, imageUrl: universities.imageUrl })
+    .from(universities);
+  for (const u of existingUnis) {
+    if (u.imageUrl && u.imageUrl.includes('/src/assets/images/')) {
+      const normalized = normalizeAssetUrl(u.imageUrl);
+      if (normalized && normalized !== u.imageUrl) {
+        await db
+          .update(universities)
+          .set({ imageUrl: normalized })
+          .where(eq(universities.id, u.id));
+      }
+    }
+  }
+
+  const existingProps = await db
+    .select({ id: properties.id, imagesJson: properties.imagesJson })
+    .from(properties);
+  for (const p of existingProps) {
+    const imgs = p.imagesJson || [];
+    if (imgs.some((img) => img.url && img.url.includes('/src/assets/images/'))) {
+      const updatedImgs = imgs.map((img) => ({
+        ...img,
+        url: normalizeAssetUrl(img.url) || img.url
+      }));
+      await db
+        .update(properties)
+        .set({ imagesJson: updatedImgs })
+        .where(eq(properties.id, p.id));
+    }
+  }
+}
+
+async function syncLegacyAdminContact(): Promise<void> {
+  const existingAdmin = await db
+    .select({ uid: users.uid, email: users.email, phoneNumber: users.phoneNumber })
+    .from(users)
+    .where(eq(users.uid, 'usr-admin-1'))
+    .limit(1);
+
+  if (existingAdmin[0] && existingAdmin[0].email === 'compliance@campusstay.co.ke') {
+    await db
+      .update(users)
+      .set({
+        email: 'jacksonkipchumba001@gmail.com',
+        fullName: 'CampusStay Trust & Safety Desk',
+        phoneNumber: '+254706181466'
+      })
+      .where(eq(users.uid, 'usr-admin-1'));
+  }
+}
+
 async function runSeed(): Promise<void> {
   const existingUnis = await db.select({ id: universities.id }).from(universities).limit(1);
   if (existingUnis.length > 0) {
+    await Promise.all([migrateLegacyImageUrls(), syncLegacyAdminContact()]);
     seedCompleted = true;
     return;
   }

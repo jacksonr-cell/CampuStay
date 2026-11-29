@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gte } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import { auditLogs } from '../../../db/schema.ts';
+import { requireAdmin, requireAuth } from '../../../middleware/auth.ts';
 import {
   type EmailDeliveryProvider,
   dispatchEmailNotification,
@@ -44,7 +45,7 @@ contactRouter.get('/', (_req, res) => {
   });
 });
 
-contactRouter.get('/notifications', async (_req, res) => {
+contactRouter.get('/notifications', requireAuth, requireAdmin, async (_req, res) => {
   const { recipientEmail } = getRecipientConfig();
 
   try {
@@ -79,11 +80,11 @@ contactRouter.post('/', async (req, res) => {
   const { recipientEmail, recipientPhone } = getRecipientConfig();
 
   try {
-    const name = String(req.body?.name || '').trim();
-    const email = String(req.body?.email || '').trim();
-    const phone = String(req.body?.phone || '').trim() || undefined;
-    const topic = String(req.body?.topic || 'Student housing enquiry').trim();
-    const message = String(req.body?.message || '').trim();
+    const name = String(req.body?.name || '').trim().slice(0, 120);
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 180);
+    const phone = String(req.body?.phone || '').trim().slice(0, 40) || undefined;
+    const topic = String(req.body?.topic || 'Student housing enquiry').trim().slice(0, 140);
+    const message = String(req.body?.message || '').trim().slice(0, 3000);
 
     if (!name || !email || !message) {
       return res.status(400).json({
@@ -99,6 +100,32 @@ contactRouter.post('/', async (req, res) => {
       });
     }
 
+    const detailsText = `${name} (${email}${phone ? ` · ${phone}` : ''}) wrote: ${message}`;
+    const duplicateWindowStart = new Date(Date.now() - 60_000);
+    try {
+      const recentMatches = await db
+        .select()
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.entityType, 'ContactMessage'),
+            eq(auditLogs.actorUid, email),
+            eq(auditLogs.action, `CONTACT: ${topic}`),
+            gte(auditLogs.timestamp, duplicateWindowStart)
+          )
+        )
+        .limit(5);
+
+      if (recentMatches.some((row) => row.details === detailsText)) {
+        return res.status(409).json({
+          success: false,
+          error: 'This exact enquiry was already submitted moments ago. Our Verification Desk has received it.'
+        });
+      }
+    } catch {
+      // Allow submission to proceed if duplicate pre-check query is unavailable
+    }
+
     const id = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     let persisted = false;
 
@@ -110,7 +137,7 @@ contactRouter.post('/', async (req, res) => {
         action: `CONTACT: ${topic}`,
         entityType: 'ContactMessage',
         entityId: recipientEmail,
-        details: `${name} (${email}${phone ? ` · ${phone}` : ''}) wrote: ${message}`
+        details: detailsText
       });
       persisted = true;
     } catch (dbErr: any) {
@@ -150,3 +177,4 @@ contactRouter.post('/', async (req, res) => {
     });
   }
 });
+
