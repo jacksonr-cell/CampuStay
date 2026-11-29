@@ -327,28 +327,27 @@ export const campusStayApi = {
     return handleResponse<User>(res);
   },
 
-  async login(email: string): Promise<{ user: User; token: string }> {
+  async login(idToken: string): Promise<User> {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email })
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
     });
-    return handleResponse<{ user: User; token: string }>(res);
+    return handleResponse<User>(res);
   },
 
-  async register(data: {
-    email: string;
+  async register(idToken: string, data: {
     fullName: string;
-    role: string;
+    role: 'student' | 'landlord';
     phoneNumber?: string;
     university?: string;
-  }): Promise<{ user: User; token: string }> {
+  }): Promise<User> {
     const res = await fetch(`${API_BASE}/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    return handleResponse<{ user: User; token: string }>(res);
+    return handleResponse<User>(res);
   },
 
   async getUsers(): Promise<User[]> {
