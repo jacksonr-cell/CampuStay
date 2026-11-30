@@ -2,6 +2,8 @@
 
 **Discover verified student accommodation across Kenya.**
 
+**Live Application:** [https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app](https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app)
+
 CampusStay is a student accommodation discovery and management platform. It helps students explore available hostels, apartments and other student-friendly stays, while giving landlords and administrators tools to manage property listings and enquiries.
 
 > The repository name is **CampuStay**. The product name displayed in the application is **CampusStay**.
