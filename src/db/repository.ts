@@ -534,16 +534,66 @@ export const campusStayRepo = {
         throw new Error('Unauthorized: You can only edit your own listings.');
       }
 
+      const ALLOWED_TYPES = new Set<PropertyType>([
+        'hostel',
+        'apartment',
+        'studio',
+        'shared_room',
+        'private_room',
+        'bedsitter'
+      ]);
+
+      let nextTitle = current.title;
+      if (updates.title !== undefined) {
+        const trimmedTitle = String(updates.title).trim();
+        if (trimmedTitle.length < 3 || trimmedTitle.length > 160) {
+          throw new Error('Property title must be between 3 and 160 characters.');
+        }
+        nextTitle = trimmedTitle;
+      }
+
+      let nextDescription = current.description;
+      if (updates.description !== undefined) {
+        nextDescription = String(updates.description).trim().slice(0, 5000);
+      }
+
+      let nextPropertyType = current.propertyType;
+      if (updates.propertyType !== undefined) {
+        const pt = String(updates.propertyType) as PropertyType;
+        if (!ALLOWED_TYPES.has(pt)) {
+          throw new Error('Invalid propertyType supplied.');
+        }
+        nextPropertyType = pt;
+      }
+
+      let nextPrice = current.pricePerMonth;
+      if (updates.pricePerMonth !== undefined) {
+        const parsedPrice = Number(updates.pricePerMonth);
+        if (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > 5_000_000) {
+          throw new Error('Monthly rent must be a positive amount in KES.');
+        }
+        nextPrice = Math.round(parsedPrice);
+      }
+
+      let nextDeposit = current.deposit;
+      if (updates.deposit !== undefined) {
+        const parsedDeposit = Number(updates.deposit);
+        if (!Number.isFinite(parsedDeposit) || parsedDeposit < 0 || parsedDeposit > 10_000_000) {
+          throw new Error('Deposit must be zero or a positive amount in KES.');
+        }
+        nextDeposit = Math.round(parsedDeposit);
+      }
+
       const [updated] = await db
         .update(properties)
         .set({
-          title: updates.title ?? current.title,
-          description: updates.description ?? current.description,
-          propertyType: updates.propertyType ?? current.propertyType,
-          pricePerMonth:
-            updates.pricePerMonth !== undefined ? Number(updates.pricePerMonth) : current.pricePerMonth,
-          deposit: updates.deposit !== undefined ? Number(updates.deposit) : current.deposit,
-          isAvailable: updates.isAvailable ?? current.isAvailable,
+          title: nextTitle,
+          description: nextDescription,
+          propertyType: nextPropertyType,
+          pricePerMonth: nextPrice,
+          deposit: nextDeposit,
+          isAvailable:
+            updates.isAvailable !== undefined ? Boolean(updates.isAvailable) : current.isAvailable,
           updatedAt: new Date()
         })
         .where(eq(properties.id, propertyId))
@@ -560,7 +610,14 @@ export const campusStayRepo = {
 
       return mapRowToProperty(updated);
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith('Unauthorized')) throw error;
+      if (
+        error instanceof Error &&
+        (error.message.startsWith('Unauthorized') ||
+          error.message.includes('must be') ||
+          error.message.includes('Invalid'))
+      ) {
+        throw error;
+      }
       throw new Error('Database update failed while modifying property', { cause: error });
     }
   },
@@ -914,8 +971,14 @@ export const campusStayRepo = {
       if (propRows.length === 0) throw new Error('Property not found');
 
       const reviewId = `rev-${Date.now()}`;
-      const clampedRating = Math.max(1, Math.min(5, Math.round(data.rating)));
-      const effectiveReviewer = (data.reviewerName || '').trim() || student.fullName;
+      const clampStar = (val: unknown): number | null => {
+        if (val === undefined || val === null) return null;
+        const n = Number(val);
+        if (!Number.isFinite(n)) return null;
+        return Math.max(1, Math.min(5, Math.round(n)));
+      };
+      const clampedRating = clampStar(data.rating) ?? 5;
+      const effectiveReviewer = (data.reviewerName || '').trim().slice(0, 120) || student.fullName;
 
       const [inserted] = await db
         .insert(reviews)
@@ -926,10 +989,10 @@ export const campusStayRepo = {
           studentName: effectiveReviewer,
           studentAvatar: student.avatarUrl ?? null,
           rating: clampedRating,
-          cleanlinessRating: data.cleanliness ?? null,
-          securityRating: data.security ?? null,
-          landlordRating: data.landlord ?? null,
-          comment: data.comment,
+          cleanlinessRating: clampStar(data.cleanliness),
+          securityRating: clampStar(data.security),
+          landlordRating: clampStar(data.landlord),
+          comment: data.comment.slice(0, 2000),
           verifiedStay: student.id !== 'guest-visitor'
         })
         .returning();

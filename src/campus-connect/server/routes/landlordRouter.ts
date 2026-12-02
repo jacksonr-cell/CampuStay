@@ -58,8 +58,12 @@ landlordRouter.patch('/properties/:id', async (req: AuthenticatedRequest, res) =
     }
     res.json({ success: true, data: updated, message: 'Property updated successfully' });
   } catch (err: any) {
-    const status = err.message?.startsWith('Unauthorized') ? 403 : 500;
-    res.status(status).json({ success: false, error: err.message || 'Failed to update property' });
+    const status = err.message?.startsWith('Unauthorized')
+      ? 403
+      : err.message?.includes('must be') || err.message?.includes('Invalid')
+      ? 400
+      : 500;
+    res.status(status).json({ success: false, error: status === 500 ? 'Failed to update property' : err.message });
   }
 });
 

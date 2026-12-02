@@ -9,8 +9,16 @@ import {
 } from '../../../middleware/auth.ts';
 import type { User } from '../../types.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
+import { createRateLimiter } from '../../../middleware/rateLimit.ts';
 
 export const inquiriesRouter = Router();
+
+const inquiryLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 30,
+  keyPrefix: 'inquiries_submit',
+  message: 'Too many inquiry submissions. Please wait a moment and try again.'
+});
 
 function buildGuestStudent(name: string, email: string, phone?: string): User {
   return {
@@ -25,7 +33,7 @@ function buildGuestStudent(name: string, email: string, phone?: string): User {
   };
 }
 
-inquiriesRouter.post('/', optionalAuth, async (req: AuthenticatedRequest, res) => {
+inquiriesRouter.post('/', inquiryLimiter, optionalAuth, async (req: AuthenticatedRequest, res) => {
   try {
     await ensureSeeded();
     const { propertyId, message, moveInDate, studentName, studentEmail, studentPhone } = req.body || {};

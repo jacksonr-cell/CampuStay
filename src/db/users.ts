@@ -1,6 +1,6 @@
-import { and, desc, eq, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { db } from './index.ts';
-import { users, properties, inquiries, reviews, reports, auditLogs } from './schema.ts';
+import { users, properties, savedProperties, inquiries, reviews, reports, auditLogs } from './schema.ts';
 import type { User, UserRole, KycStatus } from '../campus-connect/types.ts';
 import {
   hashPassword,
@@ -30,7 +30,8 @@ export async function getOrCreateUser(
   uid: string,
   email: string,
   name: string,
-  avatarUrl?: string
+  avatarUrl?: string,
+  emailVerified: boolean = false
 ): Promise<User> {
   try {
     const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
@@ -39,21 +40,27 @@ export async function getOrCreateUser(
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const byEmail = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
-    if (byEmail.length > 0) {
-      return mapRowToUser(byEmail[0]);
+    if (emailVerified && normalizedEmail) {
+      const byEmail = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
+      if (byEmail.length > 0) {
+        return mapRowToUser(byEmail[0]);
+      }
     }
+
+    const safeEmail = emailVerified && normalizedEmail
+      ? normalizedEmail
+      : `${uid}@unverified.campusstay.invalid`;
 
     const [created] = await db
       .insert(users)
       .values({
         uid,
-        email: normalizedEmail,
-        fullName: name || normalizedEmail.split('@')[0] || 'CampusStay Member',
+        email: safeEmail,
+        fullName: name || safeEmail.split('@')[0] || 'CampusStay Member',
         role: 'student',
         avatarUrl: avatarUrl ?? null,
-        isVerified: true,
-        kycStatus: 'verified'
+        isVerified: emailVerified,
+        kycStatus: emailVerified ? 'verified' : 'unverified'
       })
       .returning();
 
@@ -414,7 +421,19 @@ export async function deleteUserData(userUid: string): Promise<boolean> {
       })
       .where(eq(users.uid, userUid));
 
-    await db.delete(properties).where(eq(properties.landlordUid, userUid));
+    await db.delete(savedProperties).where(eq(savedProperties.userUid, userUid));
+
+    const ownedProps = await db
+      .select({ id: properties.id })
+      .from(properties)
+      .where(eq(properties.landlordUid, userUid));
+    const ownedPropIds = ownedProps.map((p) => p.id);
+    if (ownedPropIds.length > 0) {
+      await db.delete(savedProperties).where(inArray(savedProperties.propertyId, ownedPropIds));
+      await db.delete(reviews).where(inArray(reviews.propertyId, ownedPropIds));
+      await db.delete(inquiries).where(inArray(inquiries.propertyId, ownedPropIds));
+      await db.delete(properties).where(eq(properties.landlordUid, userUid));
+    }
 
     await db.insert(auditLogs).values({
       id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,

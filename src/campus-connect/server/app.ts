@@ -10,18 +10,27 @@ import { searchRouter } from './routes/searchRouter.ts';
 import { reportsRouter } from './routes/reportsRouter.ts';
 import { contactRouter } from './routes/contactRouter.ts';
 
+const SAFE_HOST_REGEX = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
+
 export function createCampusStayApiApp() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', true);
 
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
   app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+
     const origin = req.headers.origin;
     const configuredAppUrl = (process.env.APP_URL || '').trim();
-    const hostHeader = req.headers.host;
-    const forwardedHost = req.headers['x-forwarded-host'];
+    const hostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
+    const forwardedHostRaw = typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host'].split(',')[0].trim()
+      : '';
     const allowedOrigins = new Set<string>([
       'http://localhost:3000',
       'http://127.0.0.1:3000'
@@ -33,12 +42,12 @@ export function createCampusStayApiApp() {
         // ignore invalid APP_URL
       }
     }
-    if (hostHeader) {
+    if (hostHeader && SAFE_HOST_REGEX.test(hostHeader)) {
       allowedOrigins.add(`https://${hostHeader}`);
       allowedOrigins.add(`http://${hostHeader}`);
     }
-    if (typeof forwardedHost === 'string' && forwardedHost.trim()) {
-      allowedOrigins.add(`https://${forwardedHost.trim()}`);
+    if (forwardedHostRaw && SAFE_HOST_REGEX.test(forwardedHostRaw)) {
+      allowedOrigins.add(`https://${forwardedHostRaw}`);
     }
 
     if (origin && allowedOrigins.has(origin)) {
@@ -90,6 +99,10 @@ export function createCampusStayApiApp() {
 
   app.get('/src/assets/images/:filename', (req, res) => {
     const safeName = req.params.filename.replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!safeName || safeName.includes('..') || safeName.startsWith('.')) {
+      res.status(400).json({ success: false, error: 'Invalid asset filename' });
+      return;
+    }
     res.redirect(301, `/images/${safeName}`);
   });
 

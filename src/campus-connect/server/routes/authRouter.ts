@@ -18,8 +18,23 @@ import {
 } from '../../../middleware/auth.ts';
 import { signSessionToken } from '../utils/session.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
+import { createRateLimiter } from '../../../middleware/rateLimit.ts';
 
 export const authRouter = Router();
+
+const authAttemptLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 25,
+  keyPrefix: 'auth_attempt',
+  message: 'Too many authentication attempts. Please wait before trying again.'
+});
+
+const registerAttemptLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  keyPrefix: 'auth_register',
+  message: 'Too many registration attempts from this network. Please try again later.'
+});
 
 function isHttpsRequest(req: Request): boolean {
   const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
@@ -99,7 +114,7 @@ authRouter.get('/admin-setup-status', async (_req, res) => {
 });
 
 // POST /api/v1/auth/admin-claim (one-time first-run setup when ADMIN_PASSCODE env is unset)
-authRouter.post('/admin-claim', async (req, res) => {
+authRouter.post('/admin-claim', authAttemptLimiter, async (req, res) => {
   try {
     await ensureSeeded();
     const email = String(req.body?.email || '').trim();
@@ -121,12 +136,13 @@ authRouter.post('/admin-claim', async (req, res) => {
       message: 'Administrator credentials configured and signed in.'
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message || 'Failed to claim administrator setup' });
+    console.error('Admin claim error:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to claim administrator setup' });
   }
 });
 
 // POST /api/v1/auth/login
-authRouter.post('/login', async (req, res) => {
+authRouter.post('/login', authAttemptLimiter, async (req, res) => {
   try {
     await ensureSeeded();
     const email = String(req.body?.email || '').trim();
@@ -154,12 +170,13 @@ authRouter.post('/login', async (req, res) => {
       message: `Signed in as ${authResult.user.fullName} (${authResult.user.role})`
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message || 'Login failed' });
+    console.error('Login error:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Login failed' });
   }
 });
 
 // POST /api/v1/auth/register
-authRouter.post('/register', async (req, res) => {
+authRouter.post('/register', registerAttemptLimiter, async (req, res) => {
   try {
     await ensureSeeded();
     const { email, fullName, password, role, phoneNumber, university } = req.body || {};
@@ -268,10 +285,19 @@ authRouter.delete('/compliance/delete/:userId', requireAuth, async (req: Authent
     if (!ok) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
+    if (req.user!.id === req.params.userId) {
+      clearSessionCookie(req, res);
+    }
     res.json({ success: true, message: 'Personal data deleted and account anonymized per KDPA 2019' });
   } catch (err: any) {
-    const status = err.message?.includes('Administrator') ? 403 : 500;
-    res.status(status).json({ success: false, error: err.message || 'Failed to fulfill erasure request' });
+    const isAdminBlock = err.message?.includes('Administrator');
+    if (!isAdminBlock) {
+      console.error('Erasure error:', err?.message || err);
+    }
+    res.status(isAdminBlock ? 403 : 500).json({
+      success: false,
+      error: isAdminBlock ? err.message : 'Failed to fulfill erasure request'
+    });
   }
 });
 

@@ -9,8 +9,16 @@ import {
 } from '../../../middleware/auth.ts';
 import type { User } from '../../types.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
+import { createRateLimiter } from '../../../middleware/rateLimit.ts';
 
 export const reportsRouter = Router();
+
+const reportLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 20,
+  keyPrefix: 'reports_submit',
+  message: 'Too many report submissions. Please wait a moment and try again.'
+});
 
 function buildGuestReporter(): User {
   return {
@@ -24,7 +32,7 @@ function buildGuestReporter(): User {
   };
 }
 
-reportsRouter.post('/', optionalAuth, async (req: AuthenticatedRequest, res) => {
+reportsRouter.post('/', reportLimiter, optionalAuth, async (req: AuthenticatedRequest, res) => {
   try {
     await ensureSeeded();
     const { targetType, targetId, reason, description } = req.body || {};

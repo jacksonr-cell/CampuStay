@@ -8,8 +8,25 @@ import {
 } from '../../../middleware/auth.ts';
 import type { User } from '../../types.ts';
 import { notifyDeskInBackground } from '../utils/notifications.ts';
+import { createRateLimiter } from '../../../middleware/rateLimit.ts';
 
 export const propertiesRouter = Router();
+
+const publicWriteLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 30,
+  keyPrefix: 'prop_public_write',
+  message: 'Too many submissions. Please wait a few minutes before trying again.'
+});
+
+function parseBoundedIntParam(val: unknown, min: number, max: number): number | undefined {
+  if (val === undefined || val === null || val === '') return undefined;
+  const num = Number(val);
+  if (!Number.isFinite(num)) return undefined;
+  const rounded = Math.round(num);
+  if (rounded < min || rounded > max) return undefined;
+  return rounded;
+}
 
 function buildGuestStudent(name?: string, email?: string, phone?: string): User {
   return {
@@ -62,13 +79,13 @@ async function listPropertiesHandler(req: AuthenticatedRequest, res: Response) {
       area: area ? String(area) : undefined,
       city: city ? String(city) : undefined,
       propertyType: resolvedType ? (String(resolvedType) as any) : undefined,
-      minPrice: minPrice ? Number(minPrice) : undefined,
-      maxPrice: maxPrice ? Number(maxPrice) : undefined,
-      maxDistanceMeters: maxDistanceMeters ? Number(maxDistanceMeters) : undefined,
+      minPrice: parseBoundedIntParam(minPrice, 0, 10_000_000),
+      maxPrice: parseBoundedIntParam(maxPrice, 0, 10_000_000),
+      maxDistanceMeters: parseBoundedIntParam(maxDistanceMeters, 0, 500_000),
       amenities: rawAmenities,
       verifiedOnly: verifiedOnly === 'true',
       availableOnly: availableOnly === 'true',
-      searchQuery: searchQuery ? String(searchQuery) : undefined,
+      searchQuery: searchQuery ? String(searchQuery).slice(0, 120) : undefined,
       sortBy: sortBy ? (String(sortBy) as any) : undefined
     });
 
@@ -244,16 +261,16 @@ propertiesRouter.get('/saved', requireAuth, getSavedHandler);
 propertiesRouter.get('/saved/list', requireAuth, getSavedHandler);
 
 propertiesRouter.get('/properties/:id', optionalAuth, getPropertyHandler);
-propertiesRouter.post('/properties/:id/inquire', optionalAuth, inquirePropertyHandler);
+propertiesRouter.post('/properties/:id/inquire', publicWriteLimiter, optionalAuth, inquirePropertyHandler);
 propertiesRouter.post('/properties/:id/save', requireAuth, savePropertyHandler);
 propertiesRouter.delete('/properties/:id/save', requireAuth, unsavePropertyHandler);
-propertiesRouter.post('/properties/:id/reviews', optionalAuth, addReviewHandler);
-propertiesRouter.post('/properties/:id/report', optionalAuth, reportPropertyHandler);
+propertiesRouter.post('/properties/:id/reviews', publicWriteLimiter, optionalAuth, addReviewHandler);
+propertiesRouter.post('/properties/:id/report', publicWriteLimiter, optionalAuth, reportPropertyHandler);
 
 propertiesRouter.get('/:id', optionalAuth, getPropertyHandler);
-propertiesRouter.post('/:id/inquire', optionalAuth, inquirePropertyHandler);
+propertiesRouter.post('/:id/inquire', publicWriteLimiter, optionalAuth, inquirePropertyHandler);
 propertiesRouter.post('/:id/save', requireAuth, savePropertyHandler);
 propertiesRouter.delete('/:id/save', requireAuth, unsavePropertyHandler);
-propertiesRouter.post('/:id/reviews', optionalAuth, addReviewHandler);
-propertiesRouter.post('/:id/report', optionalAuth, reportPropertyHandler);
+propertiesRouter.post('/:id/reviews', publicWriteLimiter, optionalAuth, addReviewHandler);
+propertiesRouter.post('/:id/report', publicWriteLimiter, optionalAuth, reportPropertyHandler);
 

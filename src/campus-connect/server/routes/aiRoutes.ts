@@ -1,10 +1,19 @@
 import { Router } from 'express';
 import { GoogleGenAI } from '@google/genai';
+import { createRateLimiter } from '../../../middleware/rateLimit.ts';
 
 export const aiRouter = Router();
 
-// Initialize GoogleGenAI SDK (reads GEMINI_API_KEY from environment)
 const ai = new GoogleGenAI();
+
+const ALLOWED_AI_MODELS = new Set(['gemini-3.8-flash', 'gemini-3.1-flash-lite']);
+
+const aiChatLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 30,
+  keyPrefix: 'ai_chat',
+  message: 'Too many housing concierge requests. Please try again in a few minutes.'
+});
 
 const DEFAULT_SYSTEM_INSTRUCTION = `You are CampusStay Concierge, the official AI Student Accommodation & Housing Advisor for CampusStay in Kenya.
 Your role:
@@ -15,60 +24,63 @@ Your role:
 5. Always be polite, encouraging, concise, and structured with bullet points.`;
 
 // POST /api/v1/ai/chat
-aiRouter.post('/chat', async (req, res) => {
+aiRouter.post('/chat', aiChatLimiter, async (req, res) => {
   try {
     const {
       messages: rawMessages,
       message,
       history,
-      systemInstruction,
       enableSearchGrounding,
       enableMapsGrounding,
       modelName
-    } = req.body;
+    } = req.body || {};
 
-    const messages =
+    const combinedMessages =
       Array.isArray(rawMessages) && rawMessages.length > 0
         ? rawMessages
-        : message
-        ? [...(Array.isArray(history) ? history : []), { role: 'user', content: String(message) }]
+        : typeof message === 'string' && message.trim()
+        ? [...(Array.isArray(history) ? history : []), { role: 'user', content: message }]
         : [];
 
-    if (messages.length === 0) {
+    const sanitizedMessages = combinedMessages
+      .filter(
+        (m: any): m is { role: string; content: string } =>
+          Boolean(m) && typeof m.content === 'string' && m.content.trim().length > 0
+      )
+      .slice(-12)
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content.trim().slice(0, 2000) }]
+      }));
+
+    if (sanitizedMessages.length === 0) {
       return res.status(400).json({ success: false, error: 'Messages array is required' });
     }
 
-    // Format multi-turn conversation history for @google/genai
-    const formattedContents = messages.map((m: { role: string; content: string }) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }]
-    }));
-
-    // Build tools array for grounding
     const tools: any[] = [];
-    if (enableSearchGrounding) {
+    if (enableSearchGrounding === true) {
       tools.push({ googleSearch: {} });
     }
-    if (enableMapsGrounding) {
+    if (enableMapsGrounding === true) {
       tools.push({ googleMaps: {} });
     }
 
-    // Choose target model
-    const selectedModel = modelName || 'gemini-3.8-flash';
+    const requestedModel = typeof modelName === 'string' ? modelName.trim() : '';
+    const selectedModel = ALLOWED_AI_MODELS.has(requestedModel)
+      ? requestedModel
+      : 'gemini-3.8-flash';
 
-    // Call Gemini API
     const response = await ai.models.generateContent({
       model: selectedModel,
-      contents: formattedContents,
+      contents: sanitizedMessages,
       config: {
-        systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
+        systemInstruction: DEFAULT_SYSTEM_INSTRUCTION,
         tools: tools.length > 0 ? tools : undefined
       }
     });
 
     const replyText = response.text || 'I could not generate a response at this time.';
 
-    // Extract grounding citations if available
     const groundingMetadata = response.candidates?.[0]?.groundingMetadata;
     const searchQueries = groundingMetadata?.webSearchQueries || [];
     const groundingChunks = groundingMetadata?.groundingChunks || [];
@@ -81,16 +93,17 @@ aiRouter.post('/chat', async (req, res) => {
         grounding: {
           searchQueries,
           sourcesCount: groundingChunks.length,
-          hasSearchGrounding: !!enableSearchGrounding,
-          hasMapsGrounding: !!enableMapsGrounding
+          hasSearchGrounding: enableSearchGrounding === true,
+          hasMapsGrounding: enableMapsGrounding === true
         }
       }
     });
   } catch (err: any) {
-    console.error('Gemini AI API Error:', err);
+    console.error('Gemini AI API Error:', err?.message || 'Request failed');
 
-    // Provide intelligent fallback for development / offline / quota limits
-    const lastMsg = req.body.messages?.[req.body.messages.length - 1]?.content || '';
+    const rawList = Array.isArray(req.body?.messages) ? req.body.messages : [];
+    const lastContent = rawList.length > 0 ? rawList[rawList.length - 1]?.content : req.body?.message;
+    const lastMsg = typeof lastContent === 'string' ? lastContent.slice(0, 500) : '';
     const fallbackReply = generateConciergeFallback(lastMsg);
 
     res.json({
@@ -102,7 +115,7 @@ aiRouter.post('/chat', async (req, res) => {
           searchQueries: [],
           sourcesCount: 0,
           isFallback: true,
-          note: err.message
+          note: 'Concierge knowledge advisory active.'
         }
       }
     });

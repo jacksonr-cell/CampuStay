@@ -10,8 +10,16 @@ import {
   getEmailConfigStatus,
   getRecipientConfig
 } from '../utils/notifications.ts';
+import { createRateLimiter } from '../../../middleware/rateLimit.ts';
 
 export const contactRouter = Router();
+
+const contactSubmitLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 20,
+  keyPrefix: 'contact_submit',
+  message: 'Too many contact submissions. Please wait a few minutes before sending another message.'
+});
 
 export interface ContactDispatchResult {
   id: string;
@@ -76,7 +84,7 @@ contactRouter.get('/notifications', requireAuth, requireAdmin, async (_req, res)
   }
 });
 
-contactRouter.post('/', async (req, res) => {
+contactRouter.post('/', contactSubmitLimiter, async (req, res) => {
   const { recipientEmail, recipientPhone } = getRecipientConfig();
 
   try {

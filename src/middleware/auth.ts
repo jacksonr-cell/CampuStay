@@ -30,26 +30,63 @@ function readCookieValue(cookieHeader: string | undefined, cookieName: string): 
   return null;
 }
 
+const SAFE_HOST_REGEX = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
+
+function getAllowedRequestHosts(req: Request): Set<string> {
+  const allowed = new Set<string>();
+  const hostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim().toLowerCase() : '';
+  if (hostHeader && SAFE_HOST_REGEX.test(hostHeader)) {
+    allowed.add(hostHeader);
+  }
+
+  const forwardedHostRaw = typeof req.headers['x-forwarded-host'] === 'string'
+    ? req.headers['x-forwarded-host'].split(',')[0].trim().toLowerCase()
+    : '';
+  if (forwardedHostRaw && SAFE_HOST_REGEX.test(forwardedHostRaw)) {
+    allowed.add(forwardedHostRaw);
+  }
+
+  const configuredAppUrl = (process.env.APP_URL || '').trim();
+  if (configuredAppUrl) {
+    try {
+      allowed.add(new URL(configuredAppUrl).host.toLowerCase());
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+  return allowed;
+}
+
 function isSameOriginMutation(req: Request): boolean {
   const method = req.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return true;
   }
-  if (req.headers['x-requested-with']) {
-    return true;
-  }
+
+  const allowedHosts = getAllowedRequestHosts(req);
   const origin = req.headers.origin;
-  if (!origin) return false;
-  try {
-    const originHost = new URL(origin).host;
-    const hostHeader = req.headers.host;
-    const forwardedHost = typeof req.headers['x-forwarded-host'] === 'string'
-      ? req.headers['x-forwarded-host'].split(',')[0].trim()
-      : '';
-    return originHost === hostHeader || (forwardedHost.length > 0 && originHost === forwardedHost);
-  } catch {
-    return false;
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      return allowedHosts.has(originHost);
+    } catch {
+      return false;
+    }
   }
+
+  const referer = req.headers.referer;
+  if (referer) {
+    try {
+      const refererHost = new URL(referer).host.toLowerCase();
+      if (!allowedHosts.has(refererHost)) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  return Boolean(req.headers['x-requested-with']);
 }
 
 async function resolveUserFromRequest(req: Request): Promise<User | null> {
@@ -67,9 +104,18 @@ async function resolveUserFromRequest(req: Request): Promise<User | null> {
     }
 
     const decoded = await adminAuth.verifyIdToken(token);
+    if (decoded.email && decoded.email_verified !== true) {
+      return null;
+    }
     const email = decoded.email || `${decoded.uid}@campusstay.co.ke`;
     const name = decoded.name || email.split('@')[0] || 'CampusStay User';
-    return getOrCreateUser(decoded.uid, email, name, decoded.picture);
+    return getOrCreateUser(
+      decoded.uid,
+      email,
+      name,
+      decoded.picture,
+      decoded.email_verified === true
+    );
   }
 
   const cookieToken = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
