@@ -106,5 +106,9 @@ export function createCampusStayApiApp() {
     res.redirect(301, `/images/${safeName}`);
   });
 
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ success: false, error: 'API endpoint not found' });
+  });
+
   return app;
 }

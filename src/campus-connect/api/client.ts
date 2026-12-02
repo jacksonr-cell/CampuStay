@@ -47,13 +47,31 @@ function buildHeaders(extra: Record<string, string> = {}): Record<string, string
   return headers;
 }
 
-async function handleResponse<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => ({}));
-    throw new Error(errorBody.error || `Request failed with status ${res.status}`);
+async function parseJsonSafe(res: Response): Promise<{ ok: boolean; data: any }> {
+  const text = await res.text();
+  if (!text) return { ok: true, data: {} };
+  try {
+    return { ok: true, data: JSON.parse(text) };
+  } catch {
+    return { ok: false, data: text };
   }
-  const json = await res.json();
-  return json.data !== undefined ? json.data : json;
+}
+
+async function handleResponse<T>(res: Response): Promise<T> {
+  const parsed = await parseJsonSafe(res);
+  if (!res.ok) {
+    const errorMessage =
+      parsed.ok && parsed.data?.error
+        ? String(parsed.data.error)
+        : `Request failed with status ${res.status}`;
+    throw new Error(errorMessage);
+  }
+  if (!parsed.ok) {
+    throw new Error(
+      'Unable to reach the CampusStay backend API on this address (the server returned an HTML page instead of JSON). Please sign in on the active full-stack app URL.'
+    );
+  }
+  return parsed.data.data !== undefined ? parsed.data.data : parsed.data;
 }
 
 export const campusStayApi = {
@@ -102,11 +120,14 @@ export const campusStayApi = {
     const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(q)}&entity=${entity}`, {
       headers: buildHeaders()
     });
+    const parsed = await parseJsonSafe(res);
     if (!res.ok) {
-      const errorBody = await res.json().catch(() => ({}));
-      throw new Error(errorBody.error || `Search failed with status ${res.status}`);
+      throw new Error((parsed.ok && parsed.data?.error) || `Search failed with status ${res.status}`);
     }
-    return res.json();
+    if (!parsed.ok) {
+      throw new Error('Search API returned HTML instead of JSON.');
+    }
+    return parsed.data;
   },
 
   async getProperty(id: string): Promise<Property> {
@@ -367,7 +388,11 @@ export const campusStayApi = {
     if (!res.ok) {
       return null;
     }
-    const json = await res.json();
+    const parsed = await parseJsonSafe(res);
+    if (!parsed.ok) {
+      return null;
+    }
+    const json = parsed.data;
     if (!json?.authenticated || !json?.data?.user || !json?.data?.token) {
       return null;
     }
@@ -436,11 +461,14 @@ export const campusStayApi = {
     const res = await fetch(`${API_BASE}/auth/compliance/export/${encodeURIComponent(userId)}`, {
       headers: buildHeaders()
     });
+    const parsed = await parseJsonSafe(res);
     if (!res.ok) {
-      const errorBody = await res.json().catch(() => ({}));
-      throw new Error(errorBody.error || `Request failed with status ${res.status}`);
+      throw new Error((parsed.ok && parsed.data?.error) || `Request failed with status ${res.status}`);
     }
-    return res.json();
+    if (!parsed.ok) {
+      throw new Error('Data export API returned HTML instead of JSON.');
+    }
+    return parsed.data;
   },
 
   async deleteUserData(userId: string): Promise<{ success: boolean; message: string }> {
