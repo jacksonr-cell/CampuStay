@@ -3,9 +3,11 @@ import { ensureSeeded } from '../../../db/seed.ts';
 import {
   authenticateUserWithPassword,
   claimFirstAdminPassword,
+  createPasswordResetToken,
   getAdminClaimStatus,
   getAllUsers,
   registerLocalUser,
+  resetPasswordWithToken,
   exportUserData,
   deleteUserData
 } from '../../../db/users.ts';
@@ -17,7 +19,11 @@ import {
   type AuthenticatedRequest
 } from '../../../middleware/auth.ts';
 import { signSessionToken } from '../utils/session.ts';
-import { notifyDeskInBackground } from '../utils/notifications.ts';
+import {
+  dispatchEmailNotification,
+  getEmailConfigStatus,
+  notifyDeskInBackground
+} from '../utils/notifications.ts';
 import { createRateLimiter } from '../../../middleware/rateLimit.ts';
 
 export const authRouter = Router();
@@ -229,6 +235,86 @@ authRouter.post('/register', registerAttemptLimiter, async (req, res) => {
   } catch (err: any) {
     const status = err.message?.includes('Administrator') ? 403 : 400;
     res.status(status).json({ success: false, error: err.message || 'Registration failed' });
+  }
+});
+
+// POST /api/v1/auth/forgot-password
+authRouter.post('/forgot-password', authAttemptLimiter, async (req: Request, res: Response) => {
+  try {
+    await ensureSeeded();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
+    }
+
+    const emailStatus = getEmailConfigStatus();
+    if (!emailStatus.emailConfigured) {
+      return res.status(503).json({
+        success: false,
+        error:
+          'Automated reset emails are not configured yet on this server. Please contact the CampusStay desk (jacksonkipchumba001@gmail.com) for account recovery.'
+      });
+    }
+
+    const issued = await createPasswordResetToken(email);
+    if (issued) {
+      const configuredAppUrl = (process.env.APP_URL || '').trim();
+      const hostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
+      const safeHost = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(hostHeader) ? hostHeader : '';
+      const proto = isHttpsRequest(req) ? 'https' : 'http';
+      let safeBase = 'http://localhost:3000';
+      if (configuredAppUrl) {
+        try {
+          safeBase = new URL(configuredAppUrl).origin;
+        } catch {
+          // keep fallback
+        }
+      } else if (safeHost) {
+        safeBase = `${proto}://${safeHost}`;
+      }
+      const resetUrl = `${safeBase}/?resetToken=${issued.rawToken}`;
+
+      void dispatchEmailNotification({
+        id: `pwreset-${Date.now()}`,
+        name: 'CampusStay Security',
+        email: 'jacksonkipchumba001@gmail.com',
+        targetEmail: issued.user.email,
+        topic: 'Reset your CampusStay password',
+        message: `We received a request to reset your CampusStay password.\n\nOpen this single-use link within 30 minutes to choose a new password:\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'If an eligible account exists for that email, a password reset link has been sent.'
+    });
+  } catch (err: any) {
+    console.error('Forgot password error:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Unable to process password reset request.' });
+  }
+});
+
+// POST /api/v1/auth/reset-password
+authRouter.post('/reset-password', authAttemptLimiter, async (req: Request, res: Response) => {
+  try {
+    await ensureSeeded();
+    const token = String(req.body?.token || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+    const result = await resetPasswordWithToken(token, newPassword);
+    if (!result.ok) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+
+    const sessionToken = signSessionToken(result.user.id, result.user.role);
+    setSessionCookie(req, res, sessionToken);
+    res.json({
+      success: true,
+      data: { user: result.user, token: sessionToken },
+      message: 'Your password has been updated and you are now signed in.'
+    });
+  } catch (err: any) {
+    console.error('Reset password error:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to reset password.' });
   }
 });
 

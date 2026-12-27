@@ -1,6 +1,8 @@
 const LEGACY_ASSET_PREFIX = '/src/assets/images/';
 const RELATIVE_LEGACY_ASSET_PREFIX = 'src/assets/images/';
 
+const UPLOADED_IMAGE_REGEX = /^\/api\/v1\/uploads\/images\/[a-f0-9]{24,64}\.(jpg|png|webp)$/;
+
 export function isSafeHttpOrAssetUrl(url?: string | null): boolean {
   if (!url) return false;
   const trimmed = url.trim();
@@ -8,6 +10,10 @@ export function isSafeHttpOrAssetUrl(url?: string | null): boolean {
 
   if (trimmed.startsWith('/images/')) {
     return !trimmed.includes('..') && !trimmed.includes('\\');
+  }
+
+  if (UPLOADED_IMAGE_REGEX.test(trimmed)) {
+    return true;
   }
 
   try {

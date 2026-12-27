@@ -1,15 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { X, Building2, GraduationCap, ShieldCheck, CheckCircle2, AlertCircle, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
-import { campusStayApi } from '../api/client.ts';
+import { campusStayApi, setAuthToken } from '../api/client.ts';
 import type { University, UserRole } from '../types.ts';
+
+type AccountModalMode = 'login' | 'register' | 'admin_claim' | 'forgot_password' | 'reset_password';
 
 interface AccountModalProps {
   isOpen: boolean;
   onClose: () => void;
   universities: University[];
-  initialMode?: 'login' | 'register';
+  initialMode?: 'login' | 'register' | 'reset_password';
   initialAccountType?: 'student' | 'landlord';
+  initialResetToken?: string | null;
   onAuthSuccess?: (role: UserRole) => void;
 }
 
@@ -19,11 +22,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   universities,
   initialMode = 'login',
   initialAccountType = 'student',
+  initialResetToken = null,
   onAuthSuccess
 }) => {
   const {
     currentUser,
     isFirebaseAuthenticated,
+    setCurrentUser,
     signInWithGoogle,
     login,
     register,
@@ -32,7 +37,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   } = useAuth();
 
   const [accountType, setAccountType] = useState<'student' | 'landlord'>(initialAccountType);
-  const [mode, setMode] = useState<'login' | 'register' | 'admin_claim'>(initialMode);
+  const [mode, setMode] = useState<AccountModalMode>(initialMode);
   const [adminRequiresClaim, setAdminRequiresClaim] = useState(false);
 
   const [fullName, setFullName] = useState('');
@@ -40,6 +45,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [phoneNumber, setPhoneNumber] = useState('');
   const [university, setUniversity] = useState(universities[0]?.name || 'Strathmore University');
   const [password, setPassword] = useState('');
+  const [resetToken, setResetToken] = useState(initialResetToken || '');
 
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
@@ -50,6 +56,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     if (isOpen) {
       setMode(initialMode);
       setAccountType(initialAccountType);
+      setResetToken(initialResetToken || '');
       setPassword('');
       setErrorMsg('');
       setSuccessMsg('');
@@ -58,7 +65,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         .then((res) => setAdminRequiresClaim(Boolean(res?.requiresClaim)))
         .catch(() => setAdminRequiresClaim(false));
     }
-  }, [isOpen, initialMode, initialAccountType]);
+  }, [isOpen, initialMode, initialAccountType, initialResetToken]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -96,7 +103,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     setSubmitting(true);
 
     try {
-      if (mode === 'admin_claim') {
+      if (mode === 'forgot_password') {
+        const res = await campusStayApi.forgotPassword(email.trim());
+        setSuccessMsg(
+          res?.message ||
+            'If an eligible account exists for that email, a password reset link has been sent.'
+        );
+      } else if (mode === 'reset_password') {
+        const res = await campusStayApi.resetPassword(resetToken.trim(), password);
+        setAuthToken(res.token);
+        setCurrentUser(res.user);
+        setSuccessMsg('Password updated and signed in.');
+        setTimeout(() => {
+          onClose();
+          if (onAuthSuccess) onAuthSuccess(res.user.role);
+        }, 300);
+      } else if (mode === 'admin_claim') {
         const signedIn = await claimAdmin(email.trim(), password);
         setSuccessMsg('Administrator password configured and signed in.');
         setAdminRequiresClaim(false);
@@ -144,7 +166,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         <div className="px-6 py-4 border-b border-[#F4EFE6]/12 flex items-center justify-between bg-[#1A1C18]">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] font-semibold text-[#C9894B]">
-              {mode === 'admin_claim' ? 'First-Run Administrator Setup' : 'CampusStay Account Portal'}
+              {mode === 'admin_claim'
+                ? 'First-Run Administrator Setup'
+                : mode === 'forgot_password' || mode === 'reset_password'
+                ? 'Account Recovery'
+                : 'CampusStay Account Portal'}
             </p>
             <h2
               id="campus-stay-auth-title"
@@ -152,6 +178,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             >
               {mode === 'admin_claim'
                 ? 'Set Initial Administrator Password'
+                : mode === 'forgot_password'
+                ? 'Reset Your Password'
+                : mode === 'reset_password'
+                ? 'Choose a New Password'
                 : mode === 'login'
                 ? 'Sign In to CampusStay'
                 : `Create ${accountType === 'landlord' ? 'Landlord' : 'Student'} Account`}
@@ -193,7 +223,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
           )}
 
-          {mode !== 'admin_claim' && (
+          {mode !== 'admin_claim' && mode !== 'forgot_password' && mode !== 'reset_password' && (
             <>
               <button
                 type="button"
@@ -322,40 +352,82 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               </>
             )}
 
-            <div>
-              <label className="block text-xs font-semibold text-[#F4EFE6] mb-1">
-                Email address
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={
-                  mode === 'admin_claim'
-                    ? 'Designated admin email'
-                    : accountType === 'student'
-                    ? 'student@university.ac.ke'
-                    : 'landlord@example.co.ke'
-                }
-                className="w-full px-3 py-2 text-sm bg-[#1A1C18] border border-[#F4EFE6]/18 rounded-lg text-[#F4EFE6] placeholder-[#B8B1A5]/60 focus:outline-none focus:border-[#C9894B]"
-              />
-            </div>
+            {mode === 'forgot_password' && (
+              <p className="text-xs text-[#B8B1A5] leading-relaxed">
+                Enter your registered student or landlord email address. If your account is eligible, we&apos;ll send a single-use reset link valid for 30 minutes.
+              </p>
+            )}
 
-            <div>
-              <label className="block text-xs font-semibold text-[#F4EFE6] mb-1">
-                Password
-              </label>
-              <input
-                type="password"
-                minLength={mode === 'admin_claim' ? 8 : 6}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'admin_claim' ? 'Minimum 8 characters' : 'Minimum 6 characters'}
-                className="w-full px-3 py-2 text-sm bg-[#1A1C18] border border-[#F4EFE6]/18 rounded-lg text-[#F4EFE6] placeholder-[#B8B1A5]/60 focus:outline-none focus:border-[#C9894B]"
-              />
-            </div>
+            {mode !== 'reset_password' && (
+              <div>
+                <label className="block text-xs font-semibold text-[#F4EFE6] mb-1">
+                  Email address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={
+                    mode === 'admin_claim'
+                      ? 'Designated admin email'
+                      : accountType === 'student'
+                      ? 'student@university.ac.ke'
+                      : 'landlord@example.co.ke'
+                  }
+                  className="w-full px-3 py-2 text-sm bg-[#1A1C18] border border-[#F4EFE6]/18 rounded-lg text-[#F4EFE6] placeholder-[#B8B1A5]/60 focus:outline-none focus:border-[#C9894B]"
+                />
+              </div>
+            )}
+
+            {mode === 'reset_password' && (
+              <div>
+                <label className="block text-xs font-semibold text-[#F4EFE6] mb-1">
+                  Reset code
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  placeholder="Paste the reset code from your email"
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#1A1C18] border border-[#F4EFE6]/18 rounded-lg text-[#F4EFE6] placeholder-[#B8B1A5]/60 focus:outline-none focus:border-[#C9894B]"
+                />
+              </div>
+            )}
+
+            {mode !== 'forgot_password' && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-[#F4EFE6]">
+                    {mode === 'reset_password' ? 'New password' : 'Password'}
+                  </label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot_password');
+                        setPassword('');
+                        setErrorMsg('');
+                        setSuccessMsg('');
+                      }}
+                      className="text-[11px] font-medium text-[#C9894B] hover:underline cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="password"
+                  minLength={mode === 'admin_claim' ? 8 : 6}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === 'admin_claim' ? 'Minimum 8 characters' : 'Minimum 6 characters'}
+                  className="w-full px-3 py-2 text-sm bg-[#1A1C18] border border-[#F4EFE6]/18 rounded-lg text-[#F4EFE6] placeholder-[#B8B1A5]/60 focus:outline-none focus:border-[#C9894B]"
+                />
+              </div>
+            )}
 
             {errorMsg && (
               <div className="p-3 rounded-lg bg-rose-950/60 border border-rose-400/40 text-xs text-rose-200 flex items-center gap-2">
@@ -377,7 +449,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               className="w-full py-2.5 rounded-xl bg-[#F4EFE6] hover:bg-[#C9894B] text-[#1A1C18] font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer"
             >
               {submitting
-                ? 'Authenticating...'
+                ? 'Please wait...'
+                : mode === 'forgot_password'
+                ? 'Send Reset Link'
+                : mode === 'reset_password'
+                ? 'Update Password & Sign In'
                 : mode === 'admin_claim'
                 ? 'Claim Administrator Setup'
                 : mode === 'login'
@@ -390,14 +466,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                setMode((m) => (m === 'register' ? 'login' : 'register'));
+                setMode((m) =>
+                  m === 'register' || m === 'forgot_password' || m === 'reset_password'
+                    ? 'login'
+                    : 'register'
+                );
                 setErrorMsg('');
                 setSuccessMsg('');
               }}
               className="text-xs font-medium text-[#B8B1A5] hover:text-[#C9894B] underline underline-offset-4 cursor-pointer"
             >
-              {mode === 'register'
-                ? 'Already have an account? Sign in'
+              {mode === 'register' || mode === 'forgot_password' || mode === 'reset_password'
+                ? 'Back to sign in'
                 : 'Need an account? Register as Student or Landlord'}
             </button>
 

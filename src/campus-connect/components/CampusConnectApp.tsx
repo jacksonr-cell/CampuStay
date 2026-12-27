@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Building2, Heart, Sparkles, Lock, LogIn, Clock, CheckCircle2, XCircle } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Building2, Heart, Sparkles, Lock, LogIn, Clock, CheckCircle2, XCircle, AlertCircle, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { campusStayApi } from '../api/client.ts';
 import type {
@@ -20,76 +20,113 @@ import { ComplianceDrawer } from './ComplianceDrawer.tsx';
 import { GeminiChatbot } from './GeminiChatbot.tsx';
 import { AccountModal } from './AccountModal.tsx';
 import { AboutView, FeaturesView, ContactView } from './CampusStayPages.tsx';
+import { parseUrlState, serializeUrlState, getDocumentTitle } from '../utils/urlState.ts';
 
 export const CampusConnectApp: React.FC = () => {
   const { currentUser } = useAuth();
+  const initialUrlStateRef = useRef(parseUrlState(typeof window !== 'undefined' ? window.location.search : ''));
 
-  const [currentTab, setCurrentTab] = useState<NavTab>('home');
-  const [viewMode, setViewMode] = useState<ExploreViewMode>('scenes');
+  const [currentTab, setCurrentTab] = useState<NavTab>(initialUrlStateRef.current.tab);
+  const [viewMode, setViewMode] = useState<ExploreViewMode>(initialUrlStateRef.current.viewMode);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
-  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
-  const [accountModalMode, setAccountModalMode] = useState<'login' | 'register'>('login');
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(Boolean(initialUrlStateRef.current.resetToken));
+  const [accountModalMode, setAccountModalMode] = useState<'login' | 'register' | 'reset_password'>(
+    initialUrlStateRef.current.resetToken ? 'reset_password' : 'login'
+  );
   const [accountModalRole, setAccountModalRole] = useState<'student' | 'landlord'>('student');
+  const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(initialUrlStateRef.current.resetToken);
 
   const [universities, setUniversities] = useState<University[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [allProperties, setAllProperties] = useState<Property[]>([]);
   const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(new Set());
   const [studentInquiries, setStudentInquiries] = useState<AccommodationBooking[]>([]);
-  const [filters, setFilters] = useState<PropertyFilterParams>({
-    propertyType: 'all',
-    sortBy: 'newest',
-    amenities: []
-  });
+  const [filters, setFilters] = useState<PropertyFilterParams>(initialUrlStateRef.current.filters);
 
   const [loading, setLoading] = useState(true);
+  const [pendingPropertyId, setPendingPropertyId] = useState<string | null>(initialUrlStateRef.current.propertyId);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isComplianceOpen, setIsComplianceOpen] = useState(false);
+  const [toast, setToast] = useState<{ message: string; tone: 'error' | 'info' } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string, tone: 'error' | 'info' = 'error') => {
+    setToast({ message, tone });
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const amenitiesKey = (filters.amenities || []).join(',');
 
-  const hasActiveFilterParams = Boolean(
-    filters.universityId ||
-      filters.campusId ||
-      (filters.county && filters.county !== 'all') ||
-      filters.area ||
-      filters.city ||
-      (filters.propertyType && filters.propertyType !== 'all') ||
-      filters.maxPrice ||
-      filters.verifiedOnly ||
-      filters.availableOnly ||
-      filters.searchQuery ||
-      amenitiesKey
-  );
-
-  const fetchData = async () => {
-    setLoading(true);
+  // Fetch universities and full catalog once on mount (refresh explicitly after landlord writes)
+  const refreshCatalog = useCallback(async () => {
     try {
-      const [unis, props, fullCatalog, saved, inqs] = await Promise.all([
+      const [unis, catalog] = await Promise.all([
         campusStayApi.getUniversities(),
-        campusStayApi.getProperties(filters),
-        hasActiveFilterParams ? campusStayApi.getProperties({}) : Promise.resolve(null),
-        currentUser ? campusStayApi.getSavedProperties(currentUser.id).catch(() => []) : Promise.resolve([]),
-        currentUser ? campusStayApi.getStudentInquiries(currentUser.id).catch(() => []) : Promise.resolve([])
+        campusStayApi.getProperties({})
       ]);
       setUniversities(unis);
-      setProperties(props);
-      setAllProperties(fullCatalog ?? props);
+      setAllProperties(catalog);
+    } catch (err) {
+      console.error('CampusStay catalog loading error:', err);
+      showToast('Unable to load the full listing directory. Please refresh and try again.');
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void refreshCatalog();
+  }, [refreshCatalog]);
+
+  // Fetch user-specific saved stays & inquiries only when the signed-in user changes
+  const refreshUserRecords = useCallback(async () => {
+    if (!currentUser) {
+      setSavedPropertyIds(new Set());
+      setStudentInquiries([]);
+      return;
+    }
+    try {
+      const [saved, inqs] = await Promise.all([
+        campusStayApi.getSavedProperties(currentUser.id),
+        campusStayApi.getStudentInquiries(currentUser.id)
+      ]);
       setSavedPropertyIds(new Set(saved.map((p) => p.id)));
       setStudentInquiries(inqs);
     } catch (err) {
+      console.error('CampusStay user records error:', err);
+      showToast('Could not refresh your saved stays or applications.');
+    }
+  }, [currentUser?.id, showToast]);
+
+  useEffect(() => {
+    void refreshUserRecords();
+  }, [refreshUserRecords]);
+
+  // Fetch filtered properties only when filters change
+  const fetchFilteredProperties = useCallback(async () => {
+    setLoading(true);
+    try {
+      const props = await campusStayApi.getProperties(filters);
+      setProperties(props);
+    } catch (err) {
       console.error('CampusStay data loading error:', err);
+      showToast('Failed to load matching residences. Please check your connection.');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    void fetchData();
   }, [
-    currentUser?.id,
     filters.universityId,
     filters.campusId,
     filters.county,
@@ -101,8 +138,97 @@ export const CampusConnectApp: React.FC = () => {
     filters.availableOnly,
     filters.searchQuery,
     filters.sortBy,
-    amenitiesKey
+    amenitiesKey,
+    showToast
   ]);
+
+  useEffect(() => {
+    void fetchFilteredProperties();
+  }, [fetchFilteredProperties]);
+
+  const fetchData = useCallback(async () => {
+    await Promise.all([refreshCatalog(), fetchFilteredProperties(), refreshUserRecords()]);
+  }, [refreshCatalog, fetchFilteredProperties, refreshUserRecords]);
+
+  // Resolve deep-linked ?property=<id> once catalog loads
+  useEffect(() => {
+    if (!pendingPropertyId) return;
+    const match = allProperties.find((p) => p.id === pendingPropertyId);
+    if (match) {
+      setSelectedProperty(match);
+      setIsDetailOpen(true);
+      setPendingPropertyId(null);
+      return;
+    }
+    if (allProperties.length > 0) {
+      campusStayApi
+        .getProperty(pendingPropertyId)
+        .then((prop) => {
+          setSelectedProperty(prop);
+          setIsDetailOpen(true);
+        })
+        .catch(() => {
+          showToast('That shared property link is no longer available.', 'info');
+        })
+        .finally(() => {
+          setPendingPropertyId(null);
+        });
+    }
+  }, [pendingPropertyId, allProperties, showToast]);
+
+  // Sync browser history Back/Forward
+  useEffect(() => {
+    const handlePopState = () => {
+      const parsed = parseUrlState(window.location.search);
+      setCurrentTab(parsed.tab);
+      setViewMode(parsed.viewMode);
+      setFilters(parsed.filters);
+      if (parsed.propertyId) {
+        setPendingPropertyId(parsed.propertyId);
+      } else {
+        setIsDetailOpen(false);
+        setSelectedProperty(null);
+      }
+      if (parsed.resetToken) {
+        setResetTokenFromUrl(parsed.resetToken);
+        setAccountModalMode('reset_password');
+        setIsAccountModalOpen(true);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Push tab/property changes and replace filter updates cleanly
+  const lastNavKeyRef = useRef<string>(`${initialUrlStateRef.current.tab}|${initialUrlStateRef.current.propertyId || ''}`);
+  useEffect(() => {
+    if (resetTokenFromUrl) return;
+    const openPropertyId = isDetailOpen && selectedProperty ? selectedProperty.id : null;
+    const nextSearch = serializeUrlState({
+      tab: currentTab,
+      viewMode,
+      propertyId: openPropertyId,
+      filters
+    });
+    const currentSearch = window.location.search ? window.location.search : '/';
+    if (nextSearch !== currentSearch) {
+      const navKey = `${currentTab}|${openPropertyId || ''}`;
+      if (navKey !== lastNavKeyRef.current) {
+        lastNavKeyRef.current = navKey;
+        window.history.pushState(null, '', nextSearch);
+      } else {
+        window.history.replaceState(null, '', nextSearch);
+      }
+    }
+  }, [currentTab, viewMode, filters, isDetailOpen, selectedProperty?.id, resetTokenFromUrl]);
+
+  // Dynamic page title for SEO & browser tabs
+  useEffect(() => {
+    document.title = getDocumentTitle(
+      currentTab,
+      isDetailOpen ? selectedProperty?.title : null
+    );
+  }, [currentTab, isDetailOpen, selectedProperty?.title]);
 
   const handleFilterChange = (newFilters: Partial<PropertyFilterParams>) => {
     setFilters((prev) => ({ ...prev, ...newFilters }));
@@ -130,8 +256,8 @@ export const CampusConnectApp: React.FC = () => {
         else next.delete(propertyId);
         return next;
       });
-    } catch {
-      // ignore transient toggle failure
+    } catch (err: any) {
+      showToast(err?.message || 'Could not update your saved stays. Please try again.');
     }
   };
 
@@ -141,7 +267,7 @@ export const CampusConnectApp: React.FC = () => {
   };
 
   const handleOpenAccountModal = (
-    mode: 'login' | 'register' = 'login',
+    mode: 'login' | 'register' | 'reset_password' = 'login',
     role: 'student' | 'landlord' = 'student'
   ) => {
     setAccountModalMode(mode);
@@ -150,6 +276,10 @@ export const CampusConnectApp: React.FC = () => {
   };
 
   const handleAuthSuccess = (role: UserRole) => {
+    if (resetTokenFromUrl) {
+      setResetTokenFromUrl(null);
+      window.history.replaceState(null, '', '/');
+    }
     if (role === 'landlord') {
       setCurrentTab('landlord');
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -460,6 +590,7 @@ export const CampusConnectApp: React.FC = () => {
         universities={universities}
         initialMode={accountModalMode}
         initialAccountType={accountModalRole}
+        initialResetToken={resetTokenFromUrl}
         onAuthSuccess={handleAuthSuccess}
       />
 
@@ -472,12 +603,39 @@ export const CampusConnectApp: React.FC = () => {
         isSaved={selectedProperty ? savedPropertyIds.has(selectedProperty.id) : false}
         onToggleSave={handleToggleSave}
         onInquirySubmitted={fetchData}
+        onRequireSignIn={() => {
+          setIsDetailOpen(false);
+          handleOpenAccountModal('login', 'student');
+        }}
       />
 
       <ComplianceDrawer
         isOpen={isComplianceOpen}
         onClose={() => setIsComplianceOpen(false)}
       />
+
+      {toast && (
+        <div
+          role={toast.tone === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-[70] max-w-sm px-4 py-3 rounded-xl border shadow-2xl flex items-center gap-2.5 text-xs font-medium backdrop-blur-xl ${
+            toast.tone === 'error'
+              ? 'bg-rose-950/95 border-rose-400/50 text-rose-100'
+              : 'bg-[#242722]/95 border-[#C9894B]/45 text-[#F4EFE6]'
+          }`}
+        >
+          <AlertCircle className={`w-4 h-4 shrink-0 ${toast.tone === 'error' ? 'text-rose-300' : 'text-[#C9894B]'}`} />
+          <span className="flex-1">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="text-current opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {currentTab !== 'explore' && (
       <footer className="relative z-10 border-t border-[#F4EFE6]/[0.06] bg-[#161814]/65 backdrop-blur-xl text-xs text-[#B8B1A5] py-8 mt-auto">

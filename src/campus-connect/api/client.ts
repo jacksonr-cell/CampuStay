@@ -292,6 +292,34 @@ export const campusStayApi = {
     return handleResponse<User>(res);
   },
 
+  async uploadPropertyImage(payload: {
+    contentBase64: string;
+    mimeType: string;
+    originalName?: string;
+  }): Promise<{ url: string; filename: string; mimeType: string; sizeBytes: number }> {
+    const res = await fetch(`${API_BASE}/uploads/image`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: buildHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    return handleResponse(res);
+  },
+
+  async uploadKycDocument(payload: {
+    contentBase64: string;
+    mimeType: string;
+    originalName?: string;
+  }): Promise<{ url: string; filename: string; mimeType: string; sizeBytes: number }> {
+    const res = await fetch(`${API_BASE}/uploads/kyc`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: buildHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    return handleResponse(res);
+  },
+
   // ── Moderation & Governance ────────────────────────────────────────────────
   async getAdminStats(): Promise<Record<string, unknown>> {
     const res = await fetch(`${API_BASE}/admin/stats`, {
@@ -437,6 +465,35 @@ export const campusStayApi = {
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(data)
+    });
+    return handleResponse<{ user: User; token: string }>(res);
+  },
+
+  async forgotPassword(email: string): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ email })
+    });
+    const parsed = await parseJsonSafe(res);
+    if (!res.ok) {
+      throw new Error(
+        (parsed.ok && parsed.data?.error) || `Request failed with status ${res.status}`
+      );
+    }
+    return parsed.data;
+  },
+
+  async resetPassword(
+    token: string,
+    newPassword: string
+  ): Promise<{ user: User; token: string }> {
+    const res = await fetch(`${API_BASE}/auth/reset-password`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ token, newPassword })
     });
     return handleResponse<{ user: User; token: string }>(res);
   },

@@ -9,6 +9,7 @@ import { aiRouter } from './routes/aiRoutes.ts';
 import { searchRouter } from './routes/searchRouter.ts';
 import { reportsRouter } from './routes/reportsRouter.ts';
 import { contactRouter } from './routes/contactRouter.ts';
+import { uploadsRouter } from './routes/uploadsRouter.ts';
 
 const SAFE_HOST_REGEX = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
 
@@ -17,7 +18,14 @@ export function createCampusStayApiApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', true);
 
-  app.use(express.json({ limit: '2mb' }));
+  const defaultJsonParser = express.json({ limit: '2mb' });
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/v1/uploads/')) {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
   app.use((req, res, next) => {
@@ -96,6 +104,7 @@ export function createCampusStayApiApp() {
   app.use('/api/v1/search', searchRouter);
   app.use('/api/v1/reports', reportsRouter);
   app.use('/api/v1/contact', contactRouter);
+  app.use('/api/v1/uploads', uploadsRouter);
 
   app.get('/src/assets/images/:filename', (req, res) => {
     const safeName = req.params.filename.replace(/[^a-zA-Z0-9._-]/g, '');

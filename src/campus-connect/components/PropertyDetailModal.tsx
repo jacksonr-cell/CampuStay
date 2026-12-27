@@ -20,6 +20,7 @@ import type { Property, PropertyReview } from '../types.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { campusStayApi } from '../api/client.ts';
 import { normalizeAssetUrl } from '../utils/assetUrl.ts';
+import { getDefaultMoveInDate } from '../utils/dateUtils.ts';
 
 interface PropertyDetailModalProps {
   property: Property | null;
@@ -28,6 +29,7 @@ interface PropertyDetailModalProps {
   isSaved: boolean;
   onToggleSave: (id: string) => void;
   onInquirySubmitted: () => void;
+  onRequireSignIn?: () => void;
 }
 
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
@@ -36,7 +38,8 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   onClose,
   isSaved,
   onToggleSave,
-  onInquirySubmitted
+  onInquirySubmitted,
+  onRequireSignIn
 }) => {
   const { currentUser } = useAuth();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -48,7 +51,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   const [inquiryMessage, setInquiryMessage] = useState(
     'Hello, I am interested in this student residence and would like to schedule an in-person viewing.'
   );
-  const [moveInDate, setMoveInDate] = useState('2026-11-15');
+  const [moveInDate, setMoveInDate] = useState(() => getDefaultMoveInDate(7));
   const [isSubmittingInquiry, setIsSubmittingInquiry] = useState(false);
   const [inquirySuccess, setInquirySuccess] = useState(false);
   const [inquiryError, setInquiryError] = useState('');
@@ -472,7 +475,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                       </span>
                     </div>
                     <span className="text-xs text-[#B8B1A5]">
-                      · Based on {localReviews.length} verified stays
+                      · Based on {localReviews.length} {localReviews.length === 1 ? 'review' : 'reviews'}
                     </span>
                   </div>
                 </div>
@@ -480,16 +483,20 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!currentUser) {
+                      if (onRequireSignIn) onRequireSignIn();
+                      return;
+                    }
                     setShowReviewForm(!showReviewForm);
                     setReviewError('');
                   }}
                   className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#242722] hover:bg-[#2E322B] border border-[#F4EFE6]/18 text-[#F4EFE6] transition-colors cursor-pointer"
                 >
-                  {showReviewForm ? 'Cancel' : 'Write Review'}
+                  {!currentUser ? 'Sign in to Review' : showReviewForm ? 'Cancel' : 'Write Review'}
                 </button>
               </div>
 
-              {showReviewForm && (
+              {showReviewForm && currentUser && (
                 <form
                   onSubmit={handleAddReview}
                   className="mb-6 p-4 rounded-xl bg-[#242722] border border-[#F4EFE6]/15 space-y-3"
@@ -764,6 +771,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                       <label className="block text-xs text-[#B8B1A5] mb-1">Move-In Date</label>
                       <input
                         type="date"
+                        min={getDefaultMoveInDate(0)}
                         value={moveInDate}
                         onChange={(e) => setMoveInDate(e.target.value)}
                         className="w-full px-3 py-2 text-xs bg-[#1A1C18] border border-[#F4EFE6]/18 text-[#F4EFE6] rounded-lg focus:border-[#C9894B] focus:outline-none"

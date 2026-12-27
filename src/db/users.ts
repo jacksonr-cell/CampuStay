@@ -1,6 +1,16 @@
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import crypto from 'node:crypto';
+import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { db } from './index.ts';
-import { users, properties, savedProperties, inquiries, reviews, reports, auditLogs } from './schema.ts';
+import {
+  users,
+  properties,
+  savedProperties,
+  inquiries,
+  reviews,
+  reports,
+  auditLogs,
+  passwordResetTokens
+} from './schema.ts';
 import type { User, UserRole, KycStatus } from '../campus-connect/types.ts';
 import {
   hashPassword,
@@ -451,4 +461,107 @@ export async function deleteUserData(userUid: string): Promise<boolean> {
     throw new Error('Database update failed while fulfilling Right to Erasure', { cause: error });
   }
 }
+
+export async function createPasswordResetToken(
+  email: string
+): Promise<{ rawToken: string; user: User } | null> {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) return null;
+
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+  const row = rows[0];
+  if (!row || row.role === 'admin') {
+    return null;
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+  const id = `prt-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+
+  await db.insert(passwordResetTokens).values({
+    id,
+    userUid: row.uid,
+    tokenHash,
+    expiresAt
+  });
+
+  await db.insert(auditLogs).values({
+    id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    actorUid: row.uid,
+    actorName: row.fullName,
+    action: 'PASSWORD_RESET_REQUESTED',
+    entityType: 'User',
+    entityId: row.uid,
+    details: 'Password reset token issued (30-minute expiry, single-use).'
+  });
+
+  return { rawToken, user: mapRowToUser(row) };
+}
+
+export async function resetPasswordWithToken(
+  rawToken: string,
+  newPassword: string
+): Promise<{ ok: true; user: User } | { ok: false; error: string }> {
+  const cleanedToken = String(rawToken || '').trim();
+  if (!/^[a-fA-F0-9]{32,128}$/.test(cleanedToken)) {
+    return { ok: false, error: 'Invalid or expired password reset link.' };
+  }
+  if (!newPassword || newPassword.length < 6) {
+    return { ok: false, error: 'New password must be at least 6 characters long.' };
+  }
+
+  const tokenHash = crypto.createHash('sha256').update(cleanedToken).digest('hex');
+  const now = new Date();
+
+  const matches = await db
+    .select()
+    .from(passwordResetTokens)
+    .where(
+      and(
+        eq(passwordResetTokens.tokenHash, tokenHash),
+        isNull(passwordResetTokens.usedAt),
+        gt(passwordResetTokens.expiresAt, now)
+      )
+    )
+    .limit(1);
+
+  const tokenRow = matches[0];
+  if (!tokenRow) {
+    return { ok: false, error: 'This password reset link is invalid or has expired.' };
+  }
+
+  const newHash = hashPassword(newPassword);
+  const [updatedUser] = await db
+    .update(users)
+    .set({ passwordHash: newHash })
+    .where(eq(users.uid, tokenRow.userUid))
+    .returning();
+
+  if (!updatedUser) {
+    return { ok: false, error: 'Account associated with this reset link was not found.' };
+  }
+
+  await db
+    .update(passwordResetTokens)
+    .set({ usedAt: now })
+    .where(eq(passwordResetTokens.userUid, tokenRow.userUid));
+
+  await db.insert(auditLogs).values({
+    id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    actorUid: updatedUser.uid,
+    actorName: updatedUser.fullName,
+    action: 'PASSWORD_RESET_COMPLETED',
+    entityType: 'User',
+    entityId: updatedUser.uid,
+    details: 'Password updated via single-use reset token.'
+  });
+
+  return { ok: true, user: mapRowToUser(updatedUser) };
+}
+
 

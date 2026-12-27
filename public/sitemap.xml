@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app/?tab=explore</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app/?tab=explore&amp;view=universities</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app/?tab=features</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app/?tab=about</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://ais-pre-2knprnpmjshj2kczjglxxp-932569818322.europe-west2.run.app/?tab=contact</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+</urlset>

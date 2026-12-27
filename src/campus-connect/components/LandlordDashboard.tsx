@@ -66,8 +66,12 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  // Form states for KYC
-  const [kycDocUrl, setKycDocUrl] = useState('https://storage.campusstay.co.ke/kyc/ownership_title_deed_lr209.pdf');
+  // Form states for KYC & uploads
+  const [kycDocUrl, setKycDocUrl] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadedPhotoName, setUploadedPhotoName] = useState('');
+  const [uploadingKyc, setUploadingKyc] = useState(false);
+  const [uploadedKycName, setUploadedKycName] = useState('');
 
   useEffect(() => {
     if (!newUniversityId && universities.length > 0) {
@@ -199,12 +203,90 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
     }
   };
 
-  const handleSubmitKyc = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const readFileAsBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const comma = result.indexOf(',');
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.onerror = () => reject(new Error('Could not read the selected file.'));
+      reader.readAsDataURL(file);
+    });
+
+  const handlePropertyPhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setActionError('Please choose a JPG, PNG, or WebP property photo.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setActionError('Property photo must be 5 MB or smaller.');
+      return;
+    }
+    setUploadingPhoto(true);
     setActionError('');
     try {
-      const updatedUser = await campusStayApi.submitKyc(currentUser.id, kycDocUrl);
+      const contentBase64 = await readFileAsBase64(file);
+      const uploaded = await campusStayApi.uploadPropertyImage({
+        contentBase64,
+        mimeType: file.type,
+        originalName: file.name
+      });
+      setCustomPhotoUrl(uploaded.url);
+      setUploadedPhotoName(file.name);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to upload property photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleKycDocumentFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
+      setActionError('KYC document must be a PDF, JPG, PNG, or WebP file.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setActionError('KYC document must be 5 MB or smaller.');
+      return;
+    }
+    setUploadingKyc(true);
+    setActionError('');
+    try {
+      const contentBase64 = await readFileAsBase64(file);
+      const uploaded = await campusStayApi.uploadKycDocument({
+        contentBase64,
+        mimeType: file.type,
+        originalName: file.name
+      });
+      setKycDocUrl(uploaded.url);
+      setUploadedKycName(file.name);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to upload KYC document.');
+    } finally {
+      setUploadingKyc(false);
+    }
+  };
+
+  const handleSubmitKyc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kycDocUrl.trim()) {
+      setActionError('Upload a KYC document file or provide a valid https:// document link.');
+      return;
+    }
+    setActionError('');
+    try {
+      const updatedUser = await campusStayApi.submitKyc(currentUser.id, kycDocUrl.trim());
       setCurrentUser(updatedUser);
+      setKycDocUrl('');
+      setUploadedKycName('');
       setShowKycModal(false);
     } catch (err: any) {
       setActionError(err?.message || 'Failed to submit verification documents.');
@@ -634,14 +716,39 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
 
               {/* Photo Selector */}
               <div className="space-y-3">
+                <div className="p-3 rounded-lg bg-[#1A1C18] border border-dashed border-[#F4EFE6]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#F4EFE6]">Upload Property Photo from Device</p>
+                    <p className="text-[11px] text-[#B8B1A5] truncate">
+                      {uploadedPhotoName
+                        ? `Uploaded: ${uploadedPhotoName}`
+                        : 'JPG, PNG, or WebP · Max 5 MB'}
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] font-bold text-xs cursor-pointer shrink-0 transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingPhoto ? 'Uploading...' : 'Choose Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handlePropertyPhotoFile}
+                      disabled={uploadingPhoto}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
                 <div>
                   <label className="block font-semibold mb-1 text-[#F4EFE6]">
-                    Custom Property Photo URL (optional)
+                    Or paste a Photo URL (optional)
                   </label>
                   <input
-                    type="url"
+                    type="text"
                     value={customPhotoUrl}
-                    onChange={(e) => setCustomPhotoUrl(e.target.value)}
+                    onChange={(e) => {
+                      setCustomPhotoUrl(e.target.value);
+                      if (!e.target.value) setUploadedPhotoName('');
+                    }}
                     placeholder="https://... (leave empty to use selected showcase photo)"
                     className="w-full p-2.5 bg-[#1A1C18] border border-[#F4EFE6]/15 rounded-lg text-[#F4EFE6] placeholder-[#B8B1A5]/50 focus:outline-none focus:border-[#C9894B] transition-colors duration-150"
                   />
@@ -791,15 +898,41 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
             </p>
 
             <form onSubmit={handleSubmitKyc} className="space-y-3">
+              <div className="p-3 rounded-lg bg-[#1A1C18] border border-dashed border-[#F4EFE6]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#F4EFE6]">Upload Title Deed or ID</p>
+                  <p className="text-[11px] text-[#B8B1A5] truncate">
+                    {uploadedKycName
+                      ? `Attached: ${uploadedKycName}`
+                      : 'PDF, JPG, PNG, or WebP · Max 5 MB'}
+                  </p>
+                </div>
+                <label className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4EFE6] text-[#1A1C18] hover:bg-[#C9894B] font-bold text-xs cursor-pointer shrink-0 transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingKyc ? 'Uploading...' : 'Choose File'}</span>
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    onChange={handleKycDocumentFile}
+                    disabled={uploadingKyc}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#F4EFE6] mb-1">
-                  Document Storage URL or Reference
+                  Or Document Storage URL
                 </label>
                 <input
                   type="text"
                   value={kycDocUrl}
-                  onChange={(e) => setKycDocUrl(e.target.value)}
-                  className="w-full p-2.5 text-xs bg-[#1A1C18] border border-[#F4EFE6]/15 text-[#F4EFE6] rounded-lg focus:outline-none focus:border-[#C9894B] transition-colors duration-150"
+                  onChange={(e) => {
+                    setKycDocUrl(e.target.value);
+                    if (!e.target.value) setUploadedKycName('');
+                  }}
+                  placeholder="https://... (auto-filled when you upload a file above)"
+                  className="w-full p-2.5 text-xs bg-[#1A1C18] border border-[#F4EFE6]/15 text-[#F4EFE6] placeholder-[#B8B1A5]/50 rounded-lg focus:outline-none focus:border-[#C9894B] transition-colors duration-150"
                   required
                 />
               </div>

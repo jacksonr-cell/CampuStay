@@ -14,13 +14,20 @@ export interface RateLimiterOptions {
 
 const buckets = new Map<string, RateLimitBucket>();
 
-function pruneExpiredBuckets(now: number) {
-  if (buckets.size < 2000) return;
+function pruneExpiredBuckets(now: number, force = false) {
+  if (!force && buckets.size < 250) return;
   for (const [key, bucket] of buckets.entries()) {
     if (bucket.resetAt <= now) {
       buckets.delete(key);
     }
   }
+}
+
+const sweepTimer = setInterval(() => {
+  pruneExpiredBuckets(Date.now(), true);
+}, 60_000);
+if (typeof sweepTimer.unref === 'function') {
+  sweepTimer.unref();
 }
 
 export function getClientIp(req: Request): string {

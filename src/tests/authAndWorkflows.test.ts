@@ -475,6 +475,118 @@ test('End-to-end API, Authentication, RBAC, Student/Landlord/Admin workflows & C
     });
     assert.equal(adminNotifRes.status, 200);
 
+    // 8b. Pagination support (backward-compatible total/limit/offset)
+    const pagedRes = await fetch(`${baseUrl}/api/v1/properties?limit=2&offset=0`);
+    assert.equal(pagedRes.status, 200);
+    const pagedJson = (await pagedRes.json()) as any;
+    assert.equal(pagedJson.data.length, 2);
+    assert.ok(typeof pagedJson.total === 'number' && pagedJson.total >= 2);
+
+    // 8c. Reviews MUST require authentication; verifiedStay reflects actual inquiry
+    const guestReviewRes = await fetch(`${baseUrl}/api/v1/properties/${newPropId}/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rating: 5, comment: 'Guest attempt should be blocked' })
+    });
+    assert.equal(guestReviewRes.status, 401);
+
+    const authReviewRes = await fetch(`${baseUrl}/api/v1/properties/${newPropId}/reviews`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${studentToken}`
+      },
+      body: JSON.stringify({ rating: 5, comment: 'Viewed the room and water supply is reliable.' })
+    });
+    assert.equal(authReviewRes.status, 201);
+    const authReviewJson = (await authReviewRes.json()) as any;
+    assert.equal(authReviewJson.data.verifiedStay, true, 'Student with inquiry should receive verifiedStay=true');
+
+    // 8d. Direct file uploads: validate magic bytes, block student uploads, enforce owner/admin on KYC
+    const validPngBase64 = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52
+    ]).toString('base64');
+    const studentUploadAttempt = await fetch(`${baseUrl}/api/v1/uploads/image`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${studentToken}`
+      },
+      body: JSON.stringify({ contentBase64: validPngBase64, mimeType: 'image/png' })
+    });
+    assert.equal(studentUploadAttempt.status, 403);
+
+    const fakeUploadAttempt = await fetch(`${baseUrl}/api/v1/uploads/image`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${landlordToken}`
+      },
+      body: JSON.stringify({
+        contentBase64: Buffer.from('<script>alert(1)</script>').toString('base64'),
+        mimeType: 'image/png'
+      })
+    });
+    assert.equal(fakeUploadAttempt.status, 400);
+
+    const validPdfBase64 = Buffer.from('%PDF-1.7\n%audit kyc document\n').toString('base64');
+    const kycUploadRes = await fetch(`${baseUrl}/api/v1/uploads/kyc`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${landlordToken}`
+      },
+      body: JSON.stringify({
+        contentBase64: validPdfBase64,
+        mimeType: 'application/pdf',
+        originalName: 'title-deed.pdf'
+      })
+    });
+    assert.equal(kycUploadRes.status, 201);
+    const kycUploadJson = (await kycUploadRes.json()) as any;
+    const kycFileUrl = kycUploadJson.data.url as string;
+
+    // Unauthenticated and student access to uploaded KYC MUST be blocked
+    const anonKycFetch = await fetch(`${baseUrl}${kycFileUrl}`);
+    assert.equal(anonKycFetch.status, 401);
+    const studentKycFetch = await fetch(`${baseUrl}${kycFileUrl}`, {
+      headers: { Authorization: `Bearer ${studentToken}` }
+    });
+    assert.equal(studentKycFetch.status, 403);
+    const adminKycFetch = await fetch(`${baseUrl}${kycFileUrl}`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    });
+    assert.equal(adminKycFetch.status, 200);
+    assert.equal(adminKycFetch.headers.get('x-content-type-options'), 'nosniff');
+
+    // Clean up temporary uploaded KYC test file from disk
+    try {
+      const fs = await import('node:fs/promises');
+      const path = await import('node:path');
+      const storedFilename = kycFileUrl.split('/').pop()!;
+      const filePath = path.resolve(process.cwd(), '.campusstay-uploads', 'kyc', storedFilename);
+      await fs.unlink(filePath).catch(() => {});
+      await fs.unlink(`${filePath}.meta.json`).catch(() => {});
+    } catch {
+      // ignore test cleanup error
+    }
+
+    // 8e. Forgot-password / reset-password validation (never leaks token, rejects invalid token)
+    const badResetRes = await fetch(`${baseUrl}/api/v1/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: '0'.repeat(64), newPassword: 'NewStrongPassword!2026' })
+    });
+    assert.equal(badResetRes.status, 400);
+
+    const forgotBadEmailRes = await fetch(`${baseUrl}/api/v1/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-valid' })
+    });
+    assert.equal(forgotBadEmailRes.status, 400);
+
     // 9. Logout clears session cookie
     const logoutRes = await fetch(`${baseUrl}/api/v1/auth/logout`, {
       method: 'POST',

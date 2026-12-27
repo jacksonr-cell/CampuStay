@@ -58,7 +58,9 @@ async function listPropertiesHandler(req: AuthenticatedRequest, res: Response) {
       verifiedOnly,
       availableOnly,
       searchQuery,
-      sortBy
+      sortBy,
+      limit,
+      offset
     } = req.query;
 
     const rawAmenities = Array.isArray(amenities)
@@ -72,7 +74,7 @@ async function listPropertiesHandler(req: AuthenticatedRequest, res: Response) {
 
     const resolvedType = propertyType || type;
 
-    const properties = await campusStayRepo.getProperties({
+    const allMatched = await campusStayRepo.getProperties({
       universityId: universityId ? String(universityId) : undefined,
       campusId: campusId ? String(campusId) : undefined,
       county: county ? String(county) : undefined,
@@ -89,7 +91,19 @@ async function listPropertiesHandler(req: AuthenticatedRequest, res: Response) {
       sortBy: sortBy ? (String(sortBy) as any) : undefined
     });
 
-    res.json({ success: true, count: properties.length, data: properties });
+    const parsedLimit = parseBoundedIntParam(limit, 1, 100);
+    const parsedOffset = parseBoundedIntParam(offset, 0, 10_000) ?? 0;
+    const properties =
+      parsedLimit !== undefined
+        ? allMatched.slice(parsedOffset, parsedOffset + parsedLimit)
+        : allMatched;
+
+    res.json({
+      success: true,
+      count: properties.length,
+      total: allMatched.length,
+      data: properties
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message || 'Failed to fetch accommodations' });
   }
@@ -264,13 +278,13 @@ propertiesRouter.get('/properties/:id', optionalAuth, getPropertyHandler);
 propertiesRouter.post('/properties/:id/inquire', publicWriteLimiter, optionalAuth, inquirePropertyHandler);
 propertiesRouter.post('/properties/:id/save', requireAuth, savePropertyHandler);
 propertiesRouter.delete('/properties/:id/save', requireAuth, unsavePropertyHandler);
-propertiesRouter.post('/properties/:id/reviews', publicWriteLimiter, optionalAuth, addReviewHandler);
+propertiesRouter.post('/properties/:id/reviews', publicWriteLimiter, requireAuth, addReviewHandler);
 propertiesRouter.post('/properties/:id/report', publicWriteLimiter, optionalAuth, reportPropertyHandler);
 
 propertiesRouter.get('/:id', optionalAuth, getPropertyHandler);
 propertiesRouter.post('/:id/inquire', publicWriteLimiter, optionalAuth, inquirePropertyHandler);
 propertiesRouter.post('/:id/save', requireAuth, savePropertyHandler);
 propertiesRouter.delete('/:id/save', requireAuth, unsavePropertyHandler);
-propertiesRouter.post('/:id/reviews', publicWriteLimiter, optionalAuth, addReviewHandler);
+propertiesRouter.post('/:id/reviews', publicWriteLimiter, requireAuth, addReviewHandler);
 propertiesRouter.post('/:id/report', publicWriteLimiter, optionalAuth, reportPropertyHandler);
 

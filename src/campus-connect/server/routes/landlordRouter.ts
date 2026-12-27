@@ -105,10 +105,11 @@ landlordRouter.post('/kyc', async (req: AuthenticatedRequest, res) => {
     if (!documentUrl) {
       return res.status(400).json({ success: false, error: 'Document URL or attachment proof is required' });
     }
-    if (!isSafeHttpOrAssetUrl(documentUrl)) {
+    const UPLOADED_KYC_REGEX = /^\/api\/v1\/uploads\/kyc\/[a-f0-9]{24,64}\.(jpg|png|webp|pdf)$/;
+    if (!isSafeHttpOrAssetUrl(documentUrl) && !UPLOADED_KYC_REGEX.test(documentUrl)) {
       return res.status(400).json({
         success: false,
-        error: 'KYC document URL must use a valid https:// or http:// link.'
+        error: 'KYC document must be an uploaded file or a valid https:// or http:// link.'
       });
     }
 

@@ -980,6 +980,18 @@ export const campusStayRepo = {
       const clampedRating = clampStar(data.rating) ?? 5;
       const effectiveReviewer = (data.reviewerName || '').trim().slice(0, 120) || student.fullName;
 
+      const existingInquiries = await db
+        .select({ id: inquiries.id })
+        .from(inquiries)
+        .where(
+          and(
+            eq(inquiries.propertyId, propertyId),
+            eq(inquiries.studentUid, student.id)
+          )
+        )
+        .limit(1);
+      const hasVerifiedInquiry = existingInquiries.length > 0;
+
       const [inserted] = await db
         .insert(reviews)
         .values({
@@ -993,7 +1005,7 @@ export const campusStayRepo = {
           securityRating: clampStar(data.security),
           landlordRating: clampStar(data.landlord),
           comment: data.comment.slice(0, 2000),
-          verifiedStay: student.id !== 'guest-visitor'
+          verifiedStay: hasVerifiedInquiry
         })
         .returning();
 

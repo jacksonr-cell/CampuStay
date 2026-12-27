@@ -210,6 +210,15 @@ export const auditLogs = pgTable('audit_logs', {
   timestamp: timestamp('timestamp').defaultNow().notNull()
 });
 
+export const passwordResetTokens = pgTable('password_reset_tokens', {
+  id: text('id').primaryKey(),
+  userUid: text('user_uid').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull()
+});
+
 export const universitiesRelations = relations(universities, ({ one, many }) => ({
   countyRecord: one(counties, {
     fields: [universities.countyId],

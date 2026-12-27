@@ -4,12 +4,19 @@ import type { UserRole } from '../../types.ts';
 const TOKEN_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 
 let runtimeEphemeralSecret: string | null = null;
+let warnedMissingSecret = false;
 
 function getSessionSecret(): string {
   const configured = (process.env.SESSION_SECRET || '').trim();
   if (configured) return configured;
   if (!runtimeEphemeralSecret) {
     runtimeEphemeralSecret = crypto.randomBytes(32).toString('hex');
+  }
+  if (!warnedMissingSecret && process.env.NODE_ENV === 'production') {
+    warnedMissingSecret = true;
+    console.warn(
+      '[CampusStay Security] SESSION_SECRET is not set; using an ephemeral signing secret that resets on server restart.'
+    );
   }
   return runtimeEphemeralSecret;
 }
